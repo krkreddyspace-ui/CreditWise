@@ -9,7 +9,7 @@ python -m src.bootstrap
 _expand_port() {
     case "$1" in
         *'$PORT'*|*'${PORT'* )
-            python -c 'import os, re, sys; p = os.environ.get("PORT", "").strip(); print(re.sub(r"\$\{PORT:-(\d+)\}", lambda m: p or m.group(1), sys.argv[1]).replace("$PORT", p or "10000"), end="")' "$1"
+            python -c 'import os, re, sys; p = os.environ.get("PORT", "").strip(); print(re.sub(r"\$\{PORT:-([^}]+)\}|\$PORT(?![A-Za-z0-9_])", lambda m: p or m.group(1) or "10000", sys.argv[1]), end="")' "$1"
             ;;
         *)
             printf '%s' "$1"
