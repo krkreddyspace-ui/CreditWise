@@ -47,6 +47,27 @@ logger = logging.getLogger(__name__)
 TREE_MODEL_TYPES = ("RandomForestClassifier", "XGBClassifier", "LGBMClassifier")
 LINEAR_MODEL_TYPES = ("LogisticRegression",)
 
+# Plain-English descriptions for all 17 model features (10 base + 7 engineered)
+FEATURE_DESCRIPTIONS: Dict[str, str] = {
+    "RevolvingUtilizationOfUnsecuredLines": "Ratio of revolving credit balance (e.g., credit cards) to total unsecured credit limits.",
+    "age": "Applicant's age in years.",
+    "NumberOfTime30-59DaysPastDueNotWorse": "Recorded count of payments 30–59 days overdue.",
+    "DebtRatio": "Monthly debt payments and living expenses divided by gross monthly income.",
+    "MonthlyIncome": "Applicant's gross monthly income (USD).",
+    "NumberOfOpenCreditLinesAndLoans": "Total number of currently open credit lines and loans.",
+    "NumberOfTimes90DaysLate": "Recorded count of payments 90 or more days overdue.",
+    "NumberRealEstateLoansOrLines": "Number of mortgage and real estate credit lines.",
+    "NumberOfTime60-89DaysPastDueNotWorse": "Recorded count of payments 60–89 days overdue.",
+    "NumberOfDependents": "Number of financial dependents in the household.",
+    "log_revolving_utilization": "Engineered: log(1 + max(RevolvingUtilization, 0)), compressing extreme utilization outliers.",
+    "log_debt_ratio": "Engineered: log(1 + max(DebtRatio, 0)), compressing extreme debt-ratio outliers.",
+    "log_monthly_income": "Engineered: log(1 + max(MonthlyIncome, 0)), normalizing right-skewed income.",
+    "total_past_due": "Engineered: sum of 30–59, 60–89, and 90+ days past-due counts.",
+    "has_past_due": "Engineered: binary indicator (1 if total_past_due > 0, else 0).",
+    "income_per_dependent": "Engineered: MonthlyIncome / (NumberOfDependents + 1), measuring income per household member.",
+    "credit_line_density": "Engineered: NumberOfOpenCreditLinesAndLoans / max(age - 17, 1), normalizing credit lines by adult credit history length.",
+}
+
 
 # ---------------------------------------------------------------------------
 # Explainer factory
@@ -83,7 +104,9 @@ def build_explainer(
             model = model.estimator
         elif hasattr(model, "calibrated_classifiers_") and len(model.calibrated_classifiers_) > 0:
             model = model.calibrated_classifiers_[0].estimator
-        model_type = type(model).__name__
+    while type(model).__name__ == "FrozenEstimator" and hasattr(model, "estimator"):
+        model = model.estimator
+    model_type = type(model).__name__
 
     if model_type in TREE_MODEL_TYPES:
         logger.info("Using TreeExplainer for %s", model_name or model_type)
@@ -312,13 +335,15 @@ def explain_single(
         if hasattr(x_single, "toarray"):
             x_single = x_single.toarray()
 
-        # Extract base estimator if model is wrapped in CalibratedClassifierCV
+        # Extract base estimator if model is wrapped in CalibratedClassifierCV / FrozenEstimator
         model = explainer_or_model
         if type(model).__name__ == "CalibratedClassifierCV":
             if hasattr(model, "estimator") and model.estimator is not None:
                 model = model.estimator
             elif hasattr(model, "calibrated_classifiers_") and len(model.calibrated_classifiers_) > 0:
                 model = model.calibrated_classifiers_[0].estimator
+        while type(model).__name__ == "FrozenEstimator" and hasattr(model, "estimator"):
+            model = model.estimator
 
         bg = background_sample if background_sample is not None else x_single
         explainer = build_explainer(model, bg, target_features)
@@ -343,8 +368,9 @@ def explain_single(
         sv = shap_exp[0]
         bv = 0.0
 
-    prediction = float(bv + sv.sum())
-    prediction = float(np.clip(prediction, 0.0, 1.0))
+    raw_prediction = float(bv + sv.sum())
+    model_type = type(explainer).__name__
+    output_space = "log-odds (margin)" if model_type in ("TreeExplainer", "LinearExplainer") else "probability"
 
     feat_names = target_features if target_features else [f"feature_{i}" for i in range(len(sv))]
 
@@ -365,12 +391,60 @@ def explain_single(
 
     return {
         "base_value": bv,
-        "prediction": prediction,
+        "raw_prediction": raw_prediction,
+        "prediction": raw_prediction,
+        "output_space": output_space,
+        "feature_names": feat_names,
+        "raw_sv": [float(v) for v in sv],
+        "x_values": [float(x_single[0, i]) if x_single.ndim == 2 else float(x_single[i]) for i in range(len(sv))],
         "contributions": contributions[:top_n],
         "shap_values": shap_values_dict,
         "top_increasing": top_increasing,
         "top_decreasing": top_decreasing,
     }
+
+
+def create_waterfall_figure(
+    shap_res: Dict[str, Any],
+    raw_features: Optional[Dict[str, Any]] = None,
+    max_display: int = 12,
+    title: str = "Individual SHAP Waterfall Explanation",
+) -> plt.Figure:
+    """Create a dark-themed matplotlib SHAP waterfall figure from explain_single() output."""
+    sv = np.array(shap_res.get("raw_sv", []), dtype=float)
+    bv = float(shap_res.get("base_value", 0.0))
+    feat_names = shap_res.get("feature_names", [])
+    x_vals = shap_res.get("x_values", [])
+
+    if len(sv) == 0 or len(feat_names) == 0:
+        fig, ax = plt.subplots(figsize=(8, 3))
+        ax.text(0.5, 0.5, "SHAP values unavailable", ha="center", va="center")
+        ax.axis("off")
+        return fig
+
+    # Prefer raw applicant values for display when available
+    display_data = []
+    for i, fname in enumerate(feat_names):
+        if raw_features and fname in raw_features and raw_features[fname] is not None:
+            display_data.append(float(raw_features[fname]))
+        elif i < len(x_vals):
+            display_data.append(float(x_vals[i]))
+        else:
+            display_data.append(0.0)
+
+    exp = shap.Explanation(
+        values=sv,
+        base_values=bv,
+        data=np.array(display_data, dtype=float),
+        feature_names=feat_names,
+    )
+
+    fig = plt.figure(figsize=(10, 5.5))
+    shap.plots.waterfall(exp, max_display=max_display, show=False)
+    output_space = shap_res.get("output_space", "log-odds (margin)")
+    plt.title(f"{title} ({output_space})", fontsize=11, pad=12)
+    plt.tight_layout()
+    return fig
 
 
 def plot_local_waterfall(

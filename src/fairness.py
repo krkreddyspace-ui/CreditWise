@@ -220,6 +220,31 @@ def run_fairness_analysis(
     return results
 
 
+def compute_fairness_summary(df_group: pd.DataFrame) -> Dict[str, Optional[float]]:
+    """Compute aggregate disparity metrics across subgroups in a fairness table.
+
+    Returns demographic parity difference, equal opportunity difference,
+    FPR difference, and FNR difference.
+    """
+    if df_group is None or df_group.empty:
+        return {}
+
+    def _range(col: str) -> Optional[float]:
+        if col not in df_group.columns:
+            return None
+        vals = df_group[col].dropna()
+        if len(vals) < 2:
+            return 0.0
+        return round(float(vals.max() - vals.min()), 4)
+
+    return {
+        "demographic_parity_difference": _range("selection_rate"),
+        "equal_opportunity_difference": _range("recall (TPR)"),
+        "fpr_difference": _range("FPR"),
+        "fnr_difference": _range("FNR"),
+    }
+
+
 # ---------------------------------------------------------------------------
 # Plot helpers
 # ---------------------------------------------------------------------------

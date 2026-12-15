@@ -22,9 +22,10 @@ import numpy as np
 import pandas as pd
 
 from src.config import (
-    BEST_MODEL_FILE, CALIBRATED_MODEL_FILE, FEATURE_LIST_FILE,
-    FIGURES_DIR, MODEL_METADATA_FILE, PREPROCESSING_PIPELINE_FILE,
-    RANDOM_SEED, TARGET_COLUMN,
+    BEST_MODEL_FILE, CALIBRATED_MODEL_FILE, CALIBRATION_RESULTS_FILE,
+    CALIBRATION_SIZE, FAIRNESS_SUMMARY_FILE,
+    FEATURE_LIST_FILE, FIGURES_DIR, MODEL_METADATA_FILE,
+    PREPROCESSING_PIPELINE_FILE, RANDOM_SEED, RESULTS_DIR, TARGET_COLUMN, TEST_SIZE,
 )
 
 warnings.filterwarnings("ignore")
@@ -36,17 +37,17 @@ def run_post_train_analysis() -> None:
     import joblib
     from sklearn.model_selection import train_test_split
 
-    from src.calibration import calibrate_model, compare_calibration, save_calibrated_model
+    from src.calibration import compare_calibration_methods, save_calibrated_model
     from src.data_loader import clean_raw_data, load_raw_data
     from src.explainability import (
         build_explainer, compute_shap_values,
         global_feature_importance, plot_shap_bar_importance, plot_shap_summary,
     )
-    from src.fairness import run_fairness_analysis
+    from src.fairness import compute_fairness_summary, run_fairness_analysis
     from src.feature_engineering import engineer_features, get_all_feature_names
 
     # -----------------------------------------------------------------------
-    # 1. Reload data exactly as during training
+    # 1. Reload data with exact same Train / Calibration / Test split
     # -----------------------------------------------------------------------
     logger.info("Reloading data …")
     df = clean_raw_data(load_raw_data())
@@ -56,48 +57,56 @@ def run_post_train_analysis() -> None:
     X = df_eng[feature_names]
     y = df_eng[TARGET_COLUMN]
 
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.20, random_state=RANDOM_SEED, stratify=y
+    X_train_full, X_test, y_train_full, y_test = train_test_split(
+        X, y, test_size=TEST_SIZE, random_state=RANDOM_SEED, stratify=y
+    )
+    X_train, X_cal, y_train, y_cal = train_test_split(
+        X_train_full, y_train_full,
+        test_size=CALIBRATION_SIZE, random_state=RANDOM_SEED, stratify=y_train_full,
     )
 
     pipeline = joblib.load(PREPROCESSING_PIPELINE_FILE)
     model    = joblib.load(BEST_MODEL_FILE)
 
     X_train_tf = pipeline.transform(X_train)
+    X_cal_tf   = pipeline.transform(X_cal)
     X_test_tf  = pipeline.transform(X_test)
 
     with open(MODEL_METADATA_FILE) as f:
         meta = json.load(f)
     model_name = meta.get("best_model_name", "Best Model")
-    logger.info("Best model: %s", model_name)
-
-    y_pred = model.predict(X_test_tf)
-    y_prob = model.predict_proba(X_test_tf)[:, 1]
-
-    # -----------------------------------------------------------------------
-    # 2. Probability Calibration
-    # -----------------------------------------------------------------------
-    logger.info("Calibrating probabilities (Platt/sigmoid) …")
-    calibrated = calibrate_model(model, X_test_tf, y_test.values, method="sigmoid")
-    cal_results = compare_calibration(
-        model, calibrated, X_test_tf, y_test.values, model_name=model_name
+    logger.info(
+        "Best model: %s | Cal rows: %d | Test rows: %d",
+        model_name, len(X_cal), len(X_test),
     )
-    logger.info(cal_results["conclusion"])
-
-    if cal_results["improvement"] > 0.001:
-        save_calibrated_model(calibrated)
-        logger.info("Calibrated model saved (Brier improved by %.4f).", cal_results["improvement"])
-    else:
-        logger.info("Calibration does not improve Brier score — raw model probabilities retained.")
-
-    cal_out = Path("models") / "calibration_results.json"
-    cal_out.parent.mkdir(parents=True, exist_ok=True)
-    with open(cal_out, "w") as f:
-        json.dump({**cal_results, "calibration_applied": cal_results["improvement"] > 0.001},
-                  f, indent=2, default=str)
 
     # -----------------------------------------------------------------------
-    # 3. SHAP Global Explainability
+    # 2. Probability Calibration (fit on X_cal, evaluate on isolated X_test)
+    # -----------------------------------------------------------------------
+    logger.info("Comparing Platt scaling (sigmoid) vs Isotonic Regression on calibration split …")
+    final_model, cal_results = compare_calibration_methods(
+        model, X_cal_tf, y_cal.values, X_test_tf, y_test.values, model_name=model_name
+    )
+    cal_results["cal_sample_size"] = len(X_cal)
+    cal_results["test_sample_size"] = len(X_test)
+
+    if cal_results["calibration_applied"]:
+        save_calibrated_model(final_model)
+        logger.info("Calibrated model saved (%s, Brier improved by %.4f).",
+                    cal_results["best_method"], cal_results["improvement"])
+    else:
+        logger.info("Calibration did not improve Brier score — raw model probabilities retained.")
+
+    CALIBRATION_RESULTS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with open(CALIBRATION_RESULTS_FILE, "w") as f:
+        json.dump(cal_results, f, indent=2, default=str)
+
+    # Use final model (calibrated if applied, else raw) for downstream fairness
+    y_prob_test = final_model.predict_proba(X_test_tf)[:, 1]
+    y_pred_test = (y_prob_test >= 0.5).astype(int)
+
+    # -----------------------------------------------------------------------
+    # 4. SHAP Global Explainability
     # -----------------------------------------------------------------------
     logger.info("Building SHAP explainer …")
     np.random.seed(RANDOM_SEED)
@@ -109,8 +118,8 @@ def run_post_train_analysis() -> None:
     shap_values = compute_shap_values(explainer, X_shap, model_name=model_name)
 
     importance_df = global_feature_importance(shap_values, feature_names)
-    imp_out = Path("reports/results/shap_importance.csv")
-    imp_out.parent.mkdir(parents=True, exist_ok=True)
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    imp_out = RESULTS_DIR / "shap_importance.csv"
     importance_df.to_csv(imp_out, index=False)
     logger.info("Top 10 SHAP features:\n%s", importance_df.head(10).to_string(index=False))
 
@@ -118,19 +127,23 @@ def run_post_train_analysis() -> None:
     plot_shap_summary(shap_values, X_shap, feature_names, model_name=model_name)
 
     # -----------------------------------------------------------------------
-    # 4. Fairness Analysis
+    # 5. Fairness Analysis
     # -----------------------------------------------------------------------
     logger.info("Running fairness analysis …")
     X_test_raw = X_test.reset_index(drop=True)
     fairness = run_fairness_analysis(
-        X_test_raw, y_test.values, y_pred, y_prob
+        X_test_raw, y_test.values, y_pred_test, y_prob_test
     )
-    res_dir = Path("reports/results")
-    res_dir.mkdir(parents=True, exist_ok=True)
+    fairness_summary = {}
     for attr, df_f in fairness.items():
-        out = res_dir / f"fairness_{attr}.csv"
+        out = RESULTS_DIR / f"fairness_{attr}.csv"
         df_f.to_csv(out, index=False)
+        fairness_summary[attr] = compute_fairness_summary(df_f)
         logger.info("Fairness (%s):\n%s", attr, df_f.to_string())
+        logger.info("Fairness summary (%s): %s", attr, fairness_summary[attr])
+
+    with open(FAIRNESS_SUMMARY_FILE, "w") as f:
+        json.dump(fairness_summary, f, indent=2)
 
     logger.info("Post-training analysis complete.")
 

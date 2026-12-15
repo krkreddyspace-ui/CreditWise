@@ -171,6 +171,10 @@ def generate_counterfactual_recourse(
                 "Change Direction": "Optimized"
             })
 
+    abs_change_pp = round((current_prob - base_prob) * 100, 2)
+    rel_change_pct = round(((current_prob - base_prob) / base_prob) * 100, 1) if base_prob > 0 else 0.0
+    recourse_found = current_prob <= target_threshold
+
     return {
         "original_probability": base_prob,
         "original_probability_pct": round(base_prob * 100, 2),
@@ -178,9 +182,15 @@ def generate_counterfactual_recourse(
         "counterfactual_probability": current_prob,
         "counterfactual_probability_pct": round(current_prob * 100, 2),
         "risk_reduction_pp": round((base_prob - current_prob) * 100, 2),
-        "is_recourse_found": current_prob <= target_threshold + 0.05,
+        "absolute_change_pp": abs_change_pp,
+        "relative_change_pct": rel_change_pct,
+        "is_recourse_found": recourse_found,
         "already_eligible": False,
         "actionable_steps": steps,
         "modified_profile": current_profile,
-        "delta_table": delta_table
+        "delta_table": delta_table,
+        "disclaimer": (
+            "This is a hypothetical model-based scenario, not a financial recommendation "
+            "or a guarantee of an improved real-world credit outcome."
+        ),
     }

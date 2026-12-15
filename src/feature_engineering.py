@@ -103,6 +103,11 @@ def engineer_features(df: pd.DataFrame) -> pd.DataFrame:
     """
     df = df.copy()
 
+    # Coerce base feature columns to numeric so None/object columns become NaN
+    for col in EXPECTED_FEATURE_COLUMNS:
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors="coerce")
+
     # F1: Log revolving utilization
     # np.log1p handles 0 correctly; clip negative values to 0 first
     util = df["RevolvingUtilizationOfUnsecuredLines"].clip(lower=0)

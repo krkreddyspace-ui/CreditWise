@@ -1,16 +1,14 @@
 """
-CreditWise — Plotly Dark Theme Charts Component
-================================================
-Renders dark enterprise Plotly charts for ROC-AUC curves, PR-AUC curves,
-Model Metrics comparisons, and SHAP feature importance.
+CreditWise — Plotly Stitch Theme Charts Component
+==================================================
+Renders Stitch-styled Plotly charts for Model Metrics comparisons,
+Confusion Matrices, and SHAP feature importance with adaptive Light/Dark support.
 """
 
-import plotly.express as px
 import plotly.graph_objects as go
 import pandas as pd
 import numpy as np
-from typing import Dict, Any
-
+import streamlit as st
 
 DARK_LAYOUT = dict(
     paper_bgcolor="rgba(0,0,0,0)",
@@ -21,12 +19,30 @@ DARK_LAYOUT = dict(
     yaxis=dict(gridcolor="#1f2937", zerolinecolor="#374151"),
 )
 
+LIGHT_LAYOUT = dict(
+    paper_bgcolor="rgba(0,0,0,0)",
+    plot_bgcolor="#FFFFFF",
+    font=dict(family="Inter, sans-serif", color="#111827"),
+    margin=dict(l=40, r=40, t=40, b=40),
+    xaxis=dict(gridcolor="#E5E7EB", zerolinecolor="#CBD5E1"),
+    yaxis=dict(gridcolor="#E5E7EB", zerolinecolor="#CBD5E1"),
+)
+
+
+def get_plotly_layout() -> dict:
+    """Return Plotly layout matching the active Stitch Light/Dark canvas."""
+    is_dark = st.session_state.get("cw_dark_mode", False)
+    return dict(DARK_LAYOUT if is_dark else LIGHT_LAYOUT)
+
+
+def _title_color() -> str:
+    return "#F8FAFC" if st.session_state.get("cw_dark_mode", False) else "#111827"
+
 
 def create_model_comparison_bar_chart(df_results: pd.DataFrame, metric: str = "ROC-AUC") -> go.Figure:
-    """Creates a dark Plotly bar chart comparing model performance."""
+    """Creates a Stitch Plotly bar chart comparing model performance."""
     df_sorted = df_results.sort_values(by=metric, ascending=True)
-    
-    colors = ["#2563eb" if m != df_sorted[metric].max() else "#06b6d4" for m in df_sorted[metric]]
+    colors = ["#2563EB" if m != df_sorted[metric].max() else "#06B6D4" for m in df_sorted[metric]]
 
     fig = go.Figure(
         go.Bar(
@@ -35,13 +51,13 @@ def create_model_comparison_bar_chart(df_results: pd.DataFrame, metric: str = "R
             orientation="h",
             marker=dict(color=colors, cornerradius=6),
             text=df_sorted[metric].apply(lambda x: f"{x:.4f}"),
-            textposition="outside"
+            textposition="outside",
         )
     )
-    
+
     fig.update_layout(
-        **DARK_LAYOUT,
-        title=dict(text=f"Model Comparison — {metric}", font=dict(size=14, color="#f8fafc")),
+        **get_plotly_layout(),
+        title=dict(text=f"Model Comparison — {metric}", font=dict(size=14, color=_title_color())),
         xaxis_title=metric,
         yaxis_title="",
         height=320,
@@ -50,30 +66,28 @@ def create_model_comparison_bar_chart(df_results: pd.DataFrame, metric: str = "R
 
 
 def create_confusion_matrix_heatmap(cm: np.ndarray, model_name: str = "XGBoost") -> go.Figure:
-    """Creates a dark Plotly confusion matrix heatmap with high-contrast color palette."""
+    """Creates a high-contrast Plotly confusion matrix heatmap."""
     tn, fp, fn, tp = cm.ravel()
     total = float(np.sum(cm)) if np.sum(cm) > 0 else 1.0
+    is_dark = st.session_state.get("cw_dark_mode", False)
 
     annotations = [
         [
-            f"<b>True Neg (TN)</b><br><span style='font-size:1.15rem; color:#f8fafc;'>{tn:,}</span><br><span style='font-size:0.75rem; color:#94a3b8;'>({tn/total*100:.1f}%)</span>",
-            f"<b>False Pos (FP)</b><br><span style='font-size:1.15rem; color:#f8fafc;'>{fp:,}</span><br><span style='font-size:0.75rem; color:#94a3b8;'>({fp/total*100:.1f}%)</span>"
+            f"<b>True Neg (TN)</b><br><span style='font-size:1.15rem; color:#ffffff;'>{tn:,}</span><br><span style='font-size:0.75rem; color:#e2e8f0;'>({tn/total*100:.1f}%)</span>",
+            f"<b>False Pos (FP)</b><br><span style='font-size:1.15rem; color:#ffffff;'>{fp:,}</span><br><span style='font-size:0.75rem; color:#e2e8f0;'>({fp/total*100:.1f}%)</span>",
         ],
         [
-            f"<b>False Neg (FN)</b><br><span style='font-size:1.15rem; color:#f8fafc;'>{fn:,}</span><br><span style='font-size:0.75rem; color:#94a3b8;'>({fn/total*100:.1f}%)</span>",
-            f"<b>True Pos (TP)</b><br><span style='font-size:1.15rem; color:#f8fafc;'>{tp:,}</span><br><span style='font-size:0.75rem; color:#94a3b8;'>({tp/total*100:.1f}%)</span>"
-        ]
+            f"<b>False Neg (FN)</b><br><span style='font-size:1.15rem; color:#ffffff;'>{fn:,}</span><br><span style='font-size:0.75rem; color:#e2e8f0;'>({fn/total*100:.1f}%)</span>",
+            f"<b>True Pos (TP)</b><br><span style='font-size:1.15rem; color:#ffffff;'>{tp:,}</span><br><span style='font-size:0.75rem; color:#e2e8f0;'>({tp/total*100:.1f}%)</span>",
+        ],
     ]
 
-    # Log-transformed intensity to prevent extreme class imbalance from washing out minority cells
     z_log = np.log1p(cm)
-
-    # Custom high-contrast dark fintech colorscale (Slate -> Navy -> Royal Blue -> Azure)
-    dark_fintech_colorscale = [
-        [0.0, "#1e293b"],   # Slate dark (low count)
-        [0.35, "#1e3a8a"],  # Deep blue
-        [0.70, "#1d4ed8"],  # Medium royal blue
-        [1.0, "#3b82f6"]    # Bright blue (high count)
+    fintech_colorscale = [
+        [0.0, "#1E293B" if is_dark else "#64748B"],
+        [0.35, "#1E3A8A"],
+        [0.70, "#1D4ED8"],
+        [1.0, "#2563EB"],
     ]
 
     fig = go.Figure(
@@ -81,33 +95,34 @@ def create_confusion_matrix_heatmap(cm: np.ndarray, model_name: str = "XGBoost")
             z=z_log,
             x=["Predicted Non-Default", "Predicted Default"],
             y=["Actual Non-Default", "Actual Default"],
-            colorscale=dark_fintech_colorscale,
+            colorscale=fintech_colorscale,
             showscale=False,
             text=annotations,
             texttemplate="%{text}",
             textfont=dict(family="Inter, sans-serif", size=12, color="#ffffff"),
             xgap=6,
             ygap=6,
-            hoverinfo="none"
+            hoverinfo="none",
         )
     )
-    
-    layout_opts = dict(DARK_LAYOUT)
+
+    axis_color = "#CBD5E1" if is_dark else "#475569"
+    layout_opts = get_plotly_layout()
     layout_opts.update(
-        title=dict(text=f"Confusion Matrix — {model_name}", font=dict(size=14, color="#f8fafc")),
+        title=dict(text=f"Confusion Matrix — {model_name}", font=dict(size=14, color=_title_color())),
         height=350,
         xaxis=dict(
-            title=dict(text="Predicted Label", font=dict(size=12, color="#cbd5e1")),
-            tickfont=dict(size=11, color="#e2e8f0"),
+            title=dict(text="Predicted Label", font=dict(size=12, color=axis_color)),
+            tickfont=dict(size=11, color=axis_color),
             gridcolor="rgba(0,0,0,0)",
-            side="bottom"
+            side="bottom",
         ),
         yaxis=dict(
-            title=dict(text="Actual Label", font=dict(size=12, color="#cbd5e1")),
-            tickfont=dict(size=11, color="#e2e8f0"),
+            title=dict(text="Actual Label", font=dict(size=12, color=axis_color)),
+            tickfont=dict(size=11, color=axis_color),
             gridcolor="rgba(0,0,0,0)",
-            autorange="reversed"  # Places Actual Non-Default at top, Actual Default at bottom
-        )
+            autorange="reversed",
+        ),
     )
     fig.update_layout(**layout_opts)
     return fig
@@ -124,19 +139,19 @@ def create_shap_summary_bar_chart(shap_df: pd.DataFrame) -> go.Figure:
             orientation="h",
             marker=dict(
                 color=df_sorted["mean_abs_shap"],
-                colorscale="Viridis",
+                colorscale=[[0.0, "#3B82F6"], [1.0, "#06B6D4"]],
                 showscale=False,
-                cornerradius=6
+                cornerradius=6,
             ),
             text=df_sorted["mean_abs_shap"].apply(lambda x: f"{x:.3f}"),
-            textposition="outside"
+            textposition="outside",
         )
     )
 
     fig.update_layout(
-        **DARK_LAYOUT,
-        title=dict(text="Top 10 Global SHAP Feature Importance (|SHAP|)", font=dict(size=14, color="#f8fafc")),
-        xaxis_title="Mean |SHAP Value| (Impact on Default Risk)",
+        **get_plotly_layout(),
+        title=dict(text="Top 10 Global SHAP Feature Importance (|SHAP|)", font=dict(size=14, color=_title_color())),
+        xaxis_title="Mean |SHAP Value| (Impact on Model Output)",
         yaxis_title="",
         height=380,
     )

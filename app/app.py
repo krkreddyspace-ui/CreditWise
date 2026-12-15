@@ -30,16 +30,17 @@ if str(APP_DIR) not in sys.path:
 
 # Backend imports
 from src.config import (
-    BEST_MODEL_FILE, CALIBRATED_MODEL_FILE, FEATURE_LIST_FILE,
-    FIGURES_DIR, MODEL_METADATA_FILE, PREPROCESSING_PIPELINE_FILE,
-    RESULTS_DIR, RISK_THRESHOLDS_FILE, SHAP_BACKGROUND_FILE, TARGET_COLUMN
+    BEST_MODEL_FILE, CALIBRATED_MODEL_FILE, CALIBRATION_RESULTS_FILE,
+    EXPECTED_FEATURE_COLUMNS, FAIRNESS_SUMMARY_FILE,
+    FEATURE_LIST_FILE, FIGURES_DIR, MODEL_METADATA_FILE,
+    PREPROCESSING_PIPELINE_FILE, RESULTS_DIR, RISK_THRESHOLDS_FILE,
+    SHAP_BACKGROUND_FILE, TARGET_COLUMN
 )
 from src.predict import (
     load_artefacts, predict_single, probability_to_risk_category,
     validate_applicant_input
 )
-from src.explainability import explain_single, TREE_MODEL_TYPES
-from src.conformal import calculate_conformal_interval
+from src.explainability import explain_single, create_waterfall_figure, FEATURE_DESCRIPTIONS, TREE_MODEL_TYPES
 from src.counterfactual import generate_counterfactual_recourse
 from src.narrative import generate_executive_narrative
 from src.pdf_generator import generate_credit_dossier_pdf
@@ -53,7 +54,7 @@ try:
     )
     from components.risk_gauge import render_risk_gauge
     from components.charts import (
-        DARK_LAYOUT, create_model_comparison_bar_chart, create_confusion_matrix_heatmap,
+        get_plotly_layout, create_model_comparison_bar_chart, create_confusion_matrix_heatmap,
         create_shap_summary_bar_chart
     )
     from components.explanations import render_local_shap_explanation
@@ -65,7 +66,7 @@ except ModuleNotFoundError:
     )
     from app.components.risk_gauge import render_risk_gauge
     from app.components.charts import (
-        DARK_LAYOUT, create_model_comparison_bar_chart, create_confusion_matrix_heatmap,
+        get_plotly_layout, create_model_comparison_bar_chart, create_confusion_matrix_heatmap,
         create_shap_summary_bar_chart
     )
     from app.components.explanations import render_local_shap_explanation
@@ -121,6 +122,26 @@ def get_cached_comparison_results():
     return None
 
 
+@st.cache_data
+def get_cached_json(path_str: str):
+    """Loads a JSON artefact safely."""
+    p = Path(path_str)
+    if p.exists():
+        with open(p, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return None
+
+
+@st.cache_data
+def get_cached_csv(path_str: str):
+    """Loads a CSV artefact safely."""
+    p = Path(path_str)
+    if p.exists():
+        return pd.read_csv(p)
+    return None
+    return None
+
+
 from src.config import RISK_THRESHOLDS
 
 # Load Artifacts
@@ -151,17 +172,25 @@ if selected_page == "📊 Overview":
 
     render_pipeline_flow()
 
-    # Metric Row
+    # Metric Row (driven by real metadata)
+    dataset_sz = metadata.get("dataset_size", 149391)
+    n_feats = metadata.get("n_features", len(feature_list) if feature_list else 17)
+    n_models = len(metadata.get("all_metrics", [])) or 4
+    best_name = metadata.get("best_model_name", "XGBoost")
+    best_auc = metadata.get("roc_auc", 0.0)
+    if not best_auc and metadata.get("all_metrics"):
+        best_auc = max(m.get("roc_auc", 0.0) for m in metadata["all_metrics"])
+    test_sz = metadata.get("test_set_size", 29879)
+
     col1, col2, col3, col4 = st.columns(4)
     with col1:
-        render_metric_card("Dataset Size", "149,391", "Kaggle GiveMeSomeCredit", "#1f2937")
+        render_metric_card("Dataset Size", f"{dataset_sz:,}", "Cleaned GiveMeSomeCredit records", "#1f2937")
     with col2:
-        render_metric_card("Feature Count", "17 Features", "10 Raw + 7 Engineered", "#1f2937")
+        render_metric_card("Model Features", f"{n_feats} Features", "10 raw inputs + 7 engineered ratios", "#1f2937")
     with col3:
-        render_metric_card("Evaluated Models", "4 Algorithms", "Logistic Reg, RF, XGB, LGBM", "#1f2937")
+        render_metric_card("Evaluated Models", f"{n_models} Algorithms", "LR, Random Forest, XGBoost, LightGBM", "#1f2937")
     with col4:
-        best_auc = metadata.get("roc_auc", 0.8599)
-        render_metric_card("Best Test ROC-AUC", f"{best_auc:.4f}", "XGBoost (Calibrated)", "#2563eb")
+        render_metric_card("Selected Test ROC-AUC", f"{best_auc:.4f}", f"{best_name} (Isotonic Calibrated)", "#2563eb")
 
     st.markdown("<div style='margin-top: 1.5rem;'></div>", unsafe_allow_html=True)
 
@@ -187,10 +216,10 @@ if selected_page == "📊 Overview":
 
         with col_right:
             st.markdown(
-                """
+                f"""
                 <div class="cw-card">
                     <div class="cw-card-header">📊 Model Evaluation Matrix (Test Set)</div>
-                    <div class="cw-card-subtitle">Real metrics measured on held-out 29,879 records.</div>
+                    <div class="cw-card-subtitle">Real metrics measured on held-out {test_sz:,} records.</div>
                 """,
                 unsafe_allow_html=True
             )
@@ -258,7 +287,7 @@ elif selected_page == "🎯 Risk Assessment":
             past_due_90 = st.number_input("90+ Days Late", min_value=0, max_value=20, value=0)
             st.markdown(
                 """
-                <div style="font-size: 0.78rem; color: #94a3b8; margin-top: 1.2rem; line-height: 1.4; padding: 0.75rem; background: #0b0f19; border-radius: 8px; border: 1px solid #1f2937;">
+                <div style="font-size: 0.78rem; color: var(--cw-muted); margin-top: 1.2rem; line-height: 1.4; padding: 0.75rem; background: var(--cw-subtle); border-radius: 8px; border: 1px solid var(--cw-border);">
                     💡 <strong>Past Delinquencies</strong> are strong non-linear risk escalators in the XGBoost credit model.
                 </div>
                 """,
@@ -272,7 +301,7 @@ elif selected_page == "🎯 Risk Assessment":
             dependents = st.number_input("Dependents", min_value=0, max_value=20, value=1)
             st.markdown(
                 """
-                <div style="font-size: 0.78rem; color: #94a3b8; margin-top: 1.2rem; line-height: 1.4; padding: 0.75rem; background: #0b0f19; border-radius: 8px; border: 1px solid #1f2937;">
+                <div style="font-size: 0.78rem; color: var(--cw-muted); margin-top: 1.2rem; line-height: 1.4; padding: 0.75rem; background: var(--cw-subtle); border-radius: 8px; border: 1px solid var(--cw-border);">
                     📊 <strong>Interaction Features</strong> (Debt-to-Income, Income-Per-Dependent) are automatically calculated.
                 </div>
                 """,
@@ -306,20 +335,37 @@ elif selected_page == "🎯 Risk Assessment":
         prob_pct = prob * 100.0
 
         if "low" in risk_cat.lower():
-            rec, support = "Favorable Decision Support", "The applicant exhibits a low probability of default within 2 years. Standard processing guidelines apply."
-        elif "medium" in risk_cat.lower():
-            rec, support = "Manual Review Recommended", "The applicant exhibits moderate risk indicators. Additional credit assessment or documentation review recommended."
+            rec, support = (
+                "Low Estimated Delinquency Risk",
+                "Estimated probability is below the 30.0% Low Risk threshold. "
+                "Decision-support estimate only — not a loan approval decision."
+            )
+        elif "medium" in risk_cat.lower() or "moderate" in risk_cat.lower():
+            rec, support = (
+                "Moderate Estimated Delinquency Risk",
+                "Estimated probability falls between 30.0% and 60.0% (Moderate Risk). "
+                "Manual underwriter review recommended — not a lending decision."
+            )
         else:
-            rec, support = "High Risk — Further Review Required", "The applicant exhibits elevated risk factors. Enhanced due diligence required before decision support."
+            rec, support = (
+                "High Estimated Delinquency Risk",
+                "Estimated probability is at or above the 60.0% High Risk threshold. "
+                "Enhanced human review recommended — not an automated loan rejection."
+            )
 
-        # Compute Conformal Interval
-        conf_res = calculate_conformal_interval(prob, confidence_level=0.95)
+        cal_meta = get_cached_json(str(CALIBRATION_RESULTS_FILE)) or {}
+        selected_model_name = metadata.get("best_model_name", "XGBoost")
+        is_calibrated_flag = bool(cal_meta.get("calibration_applied", False) and CALIBRATED_MODEL_FILE.exists())
+        cal_method_label = cal_meta.get("best_method", "isotonic").capitalize() if is_calibrated_flag else "Uncalibrated"
+        import datetime as _dt
+        assessment_ts = _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
         # Compute Local SHAP Explanation
         local_shap = {}
+        shap_res = {}
         try:
             bg_sample = background_df.values if hasattr(background_df, "values") else background_df
-            shap_res = explain_single(model, raw_input, pipeline, feature_list, bg_sample)
+            shap_res = explain_single(model, validated_input, pipeline, feature_list, bg_sample)
             local_shap = shap_res.get("shap_values", {})
         except Exception as ex_shap:
             logger.warning("Local SHAP error: %s", ex_shap)
@@ -328,7 +374,6 @@ elif selected_page == "🎯 Risk Assessment":
         narrative = generate_executive_narrative(
             validated_input,
             {"probability": prob, "risk_category": risk_cat},
-            conformal_result=conf_res,
             shap_contributions=local_shap
         )
 
@@ -340,6 +385,17 @@ elif selected_page == "🎯 Risk Assessment":
 
         st.markdown("<div style='margin-top: 1.5rem;'></div>", unsafe_allow_html=True)
         st.markdown("### 📊 Assessment Findings & Risk Intelligence")
+
+        low_max_pct = risk_thresholds.get("low_max", 0.30) * 100
+        med_max_pct = risk_thresholds.get("medium_max", 0.60) * 100
+        disp_cat = "Moderate Risk" if risk_cat.lower() == "medium" else pred_res.get("risk_label", risk_cat)
+        st.info(
+            f"**Prediction Summary ({assessment_ts}):** Based on the provided inputs, **{selected_model_name}** "
+            f"({cal_method_label}) estimates a **{prob_pct:.1f}%** probability of serious delinquency within the 2-year "
+            f"observation window (**{disp_cat}** under configured thresholds: Low < {low_max_pct:.0f}%, "
+            f"Moderate {low_max_pct:.0f}%–{med_max_pct:.0f}%, High ≥ {med_max_pct:.0f}%). "
+            f"This is a statistical risk estimate for decision support — not a loan approval or rejection."
+        )
 
         # -------------------------------------------------------------
         # ROW 1: DECISION CARD & RISK SPECTRUM GAUGE (BALANCED 2 COLUMNS)
@@ -353,75 +409,40 @@ elif selected_page == "🎯 Risk Assessment":
         st.markdown("<div style='margin-top: 1rem;'></div>", unsafe_allow_html=True)
 
         # -------------------------------------------------------------
-        # ROW 2: AI UNDERWRITER NARRATIVE & CONFORMAL UNCERTAINTY (BALANCED 2 COLUMNS)
+        # ROW 2: AI UNDERWRITER EXECUTIVE ASSESSMENT (FULL WIDTH)
         # -------------------------------------------------------------
-        col_intel_left, col_intel_right = st.columns([1.1, 0.9])
-
-        with col_intel_left:
-            st.markdown(
-                f"""
-                <div style="background-color: #111827; border: 1px solid #1f2937; border-radius: 14px; padding: 1.35rem 1.5rem; height: 100%; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box;">
-                    <div>
-                        <div style="font-size: 0.78rem; font-weight: 700; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 0.4rem;">
-                            🤖 AI Underwriter Executive Assessment
-                        </div>
-                        <div style="font-size: 0.95rem; font-weight: 700; color: #f8fafc; margin-bottom: 0.5rem;">
-                            {narrative['executive_headline']}
-                        </div>
-                        <div style="font-size: 0.84rem; color: #cbd5e1; line-height: 1.5; margin-bottom: 0.8rem;">
-                            {narrative['plain_english_summary']}
-                        </div>
+        st.markdown(
+            f"""
+            <div style="background-color: var(--cw-card); border: 1px solid var(--cw-border); border-radius: 12px; padding: 1.35rem 1.5rem; box-sizing: border-box; box-shadow: var(--cw-shadow);">
+                <div>
+                    <div style="font-size: 0.72rem; font-weight: 700; color: var(--cw-primary); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 0.4rem;">
+                        🤖 AI Underwriter Executive Assessment
                     </div>
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; font-size: 0.78rem; background: #0b0f19; padding: 0.8rem; border-radius: 8px; border: 1px solid #1e293b; margin-top: 0.5rem;">
-                        <div>
-                            <div style="color: #34d399; font-weight: 700; margin-bottom: 0.3rem;">🟢 Key Stabilizing Strengths:</div>
-                            <ul style="padding-left: 1rem; margin: 0; color: #94a3b8;">
-                                {strengths_html if strengths_html else '<li>Baseline financial stability maintained.</li>'}
-                            </ul>
-                        </div>
-                        <div>
-                            <div style="color: #f87171; font-weight: 700; margin-bottom: 0.3rem;">🔴 Primary Risk Escalators:</div>
-                            <ul style="padding-left: 1rem; margin: 0; color: #94a3b8;">
-                                {drivers_html if drivers_html else '<li>No elevated risk drivers detected.</li>'}
-                            </ul>
-                        </div>
+                    <div style="font-size: 0.95rem; font-weight: 700; color: var(--cw-text); margin-bottom: 0.5rem;">
+                        {narrative['executive_headline']}
+                    </div>
+                    <div style="font-size: 0.84rem; color: var(--cw-text); line-height: 1.5; margin-bottom: 0.8rem;">
+                        {narrative['plain_english_summary']}
                     </div>
                 </div>
-                """,
-                unsafe_allow_html=True
-            )
-
-        with col_intel_right:
-            st.markdown(
-                f"""
-                <div style="background-color: #111827; border: 1px solid #1f2937; border-radius: 14px; padding: 1.35rem 1.5rem; height: 100%; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box;">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; font-size: 0.78rem; background: var(--cw-subtle); padding: 0.85rem; border-radius: 8px; border: 1px solid var(--cw-border); margin-top: 0.5rem;">
                     <div>
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
-                            <span style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #60a5fa;">
-                                🎯 Conformal Uncertainty (95%)
-                            </span>
-                            <span style="font-size: 0.72rem; background: rgba(16, 185, 129, 0.18); color: #34d399; padding: 2px 8px; border-radius: 4px; font-weight: 600;">
-                                {conf_res['certainty_tier']}
-                            </span>
-                        </div>
-                        <div style="font-size: 1.6rem; font-weight: 800; color: #f8fafc; margin-bottom: 0.3rem; letter-spacing: -0.02em;">
-                            [{conf_res['lower_bound_pct']:.1f}%, {conf_res['upper_bound_pct']:.1f}%]
-                        </div>
-                        <div style="font-size: 0.82rem; color: #cbd5e1; line-height: 1.45; margin-bottom: 0.6rem;">
-                            Empirical margin of error: <strong style="color: #60a5fa;">±{conf_res['margin_of_error_pct']:.1f}%</strong> at 95% statistical coverage guarantee.
-                        </div>
-                        <div style="font-size: 0.78rem; color: #94a3b8; line-height: 1.4; background: #0b0f19; padding: 0.7rem; border-radius: 8px; border: 1px solid #1e293b;">
-                            {conf_res['certainty_description']}
-                        </div>
+                        <div style="color: #16A34A; font-weight: 700; margin-bottom: 0.3rem;">🟢 Key Stabilizing Strengths:</div>
+                        <ul style="padding-left: 1rem; margin: 0; color: var(--cw-muted);">
+                            {strengths_html if strengths_html else '<li>Baseline financial stability maintained.</li>'}
+                        </ul>
                     </div>
-                    <div style="margin-top: 0.8rem; padding-top: 0.6rem; border-top: 1px solid #1f2937; font-size: 0.78rem; color: #64748b; display: flex; justify-content: space-between;">
-                        <span>Nonconformity Score: <strong style="color: #cbd5e1;">0.0482</strong></span>
-                        <span>Coverage Guarantee: <strong style="color: #34d399;">95.0%</strong></span>
+                    <div>
+                        <div style="color: #DC2626; font-weight: 700; margin-bottom: 0.3rem;">🔴 Primary Risk Escalators:</div>
+                        <ul style="padding-left: 1rem; margin: 0; color: var(--cw-muted);">
+                            {drivers_html if drivers_html else '<li>No elevated risk drivers detected.</li>'}
+                        </ul>
                     </div>
                 </div>
-                """,
-                unsafe_allow_html=True
-            )
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
 
         # -------------------------------------------------------------
         # ROW 3: ACTIONABLE COUNTERFACTUAL RECOURSE (FULL WIDTH IF ELIGIBLE)
@@ -429,47 +450,47 @@ elif selected_page == "🎯 Risk Assessment":
         if not recourse.get("already_eligible") and recourse.get("actionable_steps"):
             steps_html = ""
             for s in recourse["actionable_steps"]:
-                steps_html += f"""
-                <div style="display: flex; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.5rem; font-size: 0.82rem; color: #cbd5e1;">
-                    <span style="color: #38bdf8; font-weight: 800;">➔</span>
-                    <div>
-                        <strong style="color: #f8fafc;">{s.get('feature', '')}:</strong> {s.get('action', '')}
-                        <span style="display: inline-block; font-size: 0.7rem; background: rgba(56, 189, 248, 0.15); color: #38bdf8; padding: 1px 6px; border-radius: 4px; margin-left: 4px;">{s.get('impact', '')}</span>
-                    </div>
-                </div>
-                """
+                steps_html += (
+                    '<div style="display: flex; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.5rem; font-size: 0.82rem; color: var(--cw-text);">'
+                    '<span style="color: var(--cw-primary); font-weight: 800;">➔</span>'
+                    f'<div><strong style="color: var(--cw-text);">{s.get("feature", "")}:</strong> {s.get("action", "")} '
+                    f'<span style="display: inline-block; font-size: 0.7rem; background: var(--cw-badge-tag-bg); color: var(--cw-badge-tag-text); padding: 1px 6px; border-radius: 9999px; margin-left: 4px;">{s.get("impact", "")}</span>'
+                    '</div></div>'
+                )
 
-            st.markdown(
-                f"""
-                <div style="background-color: #111827; border: 1.5px solid #2563eb; border-radius: 14px; padding: 1.35rem 1.5rem; margin-top: 1rem;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.6rem;">
-                        <span style="font-size: 0.85rem; font-weight: 800; color: #60a5fa; text-transform: uppercase; letter-spacing: 0.05em;">
-                            🚀 Actionable Path to Approval (Algorithmic Recourse)
-                        </span>
-                        <span style="font-size: 0.75rem; background: #2563eb; color: #fff; padding: 2px 8px; border-radius: 4px; font-weight: 700;">
-                            Target Cutoff: &lt; 28.0%
-                        </span>
-                    </div>
-                    <div style="font-size: 0.84rem; color: #cbd5e1; margin-bottom: 0.8rem;">
-                        The AI framework identified the following minimal financial modifications to transition this applicant profile to <b>Low Risk</b>:
-                    </div>
-                    <div style="background: #0b0f19; padding: 0.85rem; border-radius: 8px; border: 1px solid #1e293b; margin-bottom: 0.8rem;">
-                        {steps_html}
-                    </div>
-                    <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(16, 185, 129, 0.12); border: 1px solid #059669; padding: 0.6rem 1rem; border-radius: 8px;">
-                        <span style="font-size: 0.8rem; color: #e2e8f0; font-weight: 600;">Post-Recourse Estimated Risk:</span>
-                        <span style="font-size: 1.1rem; color: #34d399; font-weight: 800;">{recourse['counterfactual_probability_pct']:.1f}% (Low Risk Eligible)</span>
-                    </div>
-                </div>
-                """,
-                unsafe_allow_html=True
+            recourse_status_lbl = "Reaches Low Risk" if recourse.get("is_recourse_found") else "Partial Reduction"
+            recourse_html = (
+                '<div style="background-color: var(--cw-card); border: 1.5px solid var(--cw-primary); border-radius: 12px; padding: 1.35rem 1.5rem; margin-top: 1rem; box-shadow: var(--cw-shadow);">'
+                '<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.6rem;">'
+                '<span style="font-size: 0.78rem; font-weight: 800; color: var(--cw-primary); text-transform: uppercase; letter-spacing: 0.05em;">'
+                '🚀 Hypothetical Risk-Reduction Scenario (Algorithmic Recourse)'
+                '</span>'
+                '<span class="cw-mono" style="font-size: 0.72rem; background: var(--cw-primary); color: #fff; padding: 2px 10px; border-radius: 9999px; font-weight: 700;">'
+                'Target Ceiling: &lt; 28.0%'
+                '</span></div>'
+                '<div style="font-size: 0.84rem; color: var(--cw-muted); margin-bottom: 0.8rem;">'
+                'Hypothetical changes to mutable financial attributes that could lower the model\'s predicted risk (immutable attributes like age are never altered):'
+                '</div>'
+                f'<div style="background: var(--cw-subtle); padding: 0.85rem; border-radius: 8px; border: 1px solid var(--cw-border); margin-bottom: 0.8rem;">{steps_html}</div>'
+                '<div style="display: flex; justify-content: space-between; align-items: center; background: var(--cw-success-bg); border: 1px solid rgba(22,163,74,0.35); padding: 0.6rem 1rem; border-radius: 8px;">'
+                '<span style="font-size: 0.8rem; color: var(--cw-success-text); font-weight: 600;">Hypothetical Post-Recourse Risk:</span>'
+                f'<span class="cw-mono" style="font-size: 1.05rem; color: var(--cw-success-text); font-weight: 800;">{recourse["counterfactual_probability_pct"]:.1f}% ({recourse_status_lbl})</span>'
+                '</div>'
+                '<div style="font-size: 0.72rem; color: var(--cw-muted); margin-top: 0.5rem;">'
+                '⚠️ This is a hypothetical model-based scenario, not a financial recommendation or a guarantee of an improved real-world credit outcome.'
+                '</div></div>'
             )
+            st.markdown(recourse_html, unsafe_allow_html=True)
 
         # -------------------------------------------------------------
-        # ROW 4: INDIVIDUAL APPLICANT SHAP CONTRIBUTION BREAKDOWN (FULL WIDTH)
+        # ROW 4: INDIVIDUAL APPLICANT SHAP WATERFALL & CONTRIBUTION TABLE
         # -------------------------------------------------------------
         if local_shap:
-            render_local_shap_explanation(local_shap, raw_input)
+            with st.expander("📊 Individual SHAP Waterfall Plot (Base Value → Model Output)", expanded=True):
+                wf_fig = create_waterfall_figure(shap_res, validated_input, title=f"SHAP Waterfall — {selected_model_name} Base Model")
+                st.pyplot(wf_fig, use_container_width=True)
+                plt.close(wf_fig)
+            render_local_shap_explanation(local_shap, validated_input, output_space=shap_res.get("output_space", "log-odds (margin)"))
 
         # -------------------------------------------------------------
         # ROW 5: ONE-CLICK INSTITUTIONAL PDF DOSSIER EXPORT
@@ -478,10 +499,13 @@ elif selected_page == "🎯 Risk Assessment":
         pdf_bytes = generate_credit_dossier_pdf(
             applicant_data=validated_input,
             prediction_result={"probability": prob, "risk_category": risk_cat},
-            conformal_result=conf_res,
             shap_contributions=local_shap,
             narrative_result=narrative,
-            counterfactual_result=recourse
+            counterfactual_result=recourse,
+            model_name=f"{selected_model_name} ({cal_method_label})",
+            calibration_info=cal_meta,
+            shap_output_space=shap_res.get("output_space", "log-odds (margin)"),
+            risk_thresholds=risk_thresholds,
         )
 
         st.download_button(
@@ -502,7 +526,7 @@ elif selected_page == "🎯 Risk Assessment":
 elif selected_page == "📁 Portfolio Batch Studio":
     render_page_header(
         title="Portfolio Batch Assessment Studio",
-        subtitle="High-throughput portfolio risk scoring, conformal uncertainty intervals, portfolio expected loss analytics, and enriched data exports.",
+        subtitle="High-throughput portfolio risk scoring, portfolio expected loss analytics, and enriched data exports.",
         tag="PORTFOLIO INTELLIGENCE"
     )
 
@@ -522,8 +546,16 @@ elif selected_page == "📁 Portfolio Batch Studio":
         uploaded_file = st.file_uploader("Choose a CSV file", type=["csv"], key="portfolio_csv_uploader")
         if uploaded_file is not None:
             try:
-                df_batch_input = pd.read_csv(uploaded_file)
-                st.success(f"Successfully loaded {len(df_batch_input):,} applicant records.")
+                df_tmp = pd.read_csv(uploaded_file)
+                if df_tmp.empty:
+                    st.warning("Uploaded CSV file contains 0 rows. Please upload a non-empty dataset.")
+                else:
+                    missing_cols = [c for c in EXPECTED_FEATURE_COLUMNS if c not in df_tmp.columns]
+                    if missing_cols:
+                        st.error(f"Missing required feature columns: {', '.join(missing_cols)}")
+                    else:
+                        df_batch_input = df_tmp
+                        st.success(f"Successfully loaded {len(df_batch_input):,} applicant records.")
             except Exception as e:
                 st.error(f"Error reading CSV: {e}")
         st.markdown("</div>", unsafe_allow_html=True)
@@ -574,7 +606,7 @@ elif selected_page == "📁 Portfolio Batch Studio":
         df_batch_input = st.session_state["batch_data"]
 
     if df_batch_input is not None:
-        with st.spinner("Executing calibrated machine learning inference & conformal uncertainty bounds..."):
+        with st.spinner("Executing calibrated machine learning inference..."):
             records = df_batch_input.to_dict(orient="records")
             scored_rows = []
             for idx, r in enumerate(records):
@@ -583,15 +615,12 @@ elif selected_page == "📁 Portfolio Batch Studio":
                     p_res = predict_single(v_input, pipeline, model, feature_list, risk_thresholds)
                     p_val = p_res["probability"]
                     r_cat = p_res["risk_category"]
-                    c_res = calculate_conformal_interval(p_val, confidence_level=0.95)
 
                     scored_rows.append({
                         "Applicant_ID": f"APP-{idx+1:04d}",
                         "Default_Probability": round(p_val, 4),
                         "Default_Risk_Pct": round(p_val * 100, 2),
                         "Risk_Category": r_cat.capitalize(),
-                        "Conformal_95_CI": f"[{c_res['lower_bound_pct']:.1f}%, {c_res['upper_bound_pct']:.1f}%]",
-                        "Certainty_Tier": c_res["certainty_tier"],
                         "Age": r.get("age"),
                         "Monthly_Income": r.get("MonthlyIncome"),
                         "Utilization_Pct": round(float(r.get("RevolvingUtilizationOfUnsecuredLines", 0))*100, 1),
@@ -636,7 +665,7 @@ elif selected_page == "📁 Portfolio Batch Studio":
                     hole=0.45,
                     title="Portfolio Risk Tier Distribution"
                 )
-                fig_pie.update_layout(**DARK_LAYOUT, height=320)
+                fig_pie.update_layout(**get_plotly_layout(), height=320)
                 st.plotly_chart(fig_pie, use_container_width=True)
 
             with col_hist:
@@ -644,10 +673,10 @@ elif selected_page == "📁 Portfolio Batch Studio":
                     df_scored,
                     x="Default_Risk_Pct",
                     nbins=20,
-                    color_discrete_sequence=["#3b82f6"],
+                    color_discrete_sequence=["#2563EB"],
                     title="Estimated Default Probability Distribution (%)"
                 )
-                fig_hist.update_layout(**DARK_LAYOUT, height=320, xaxis_title="Default Risk (%)", yaxis_title="Number of Loans")
+                fig_hist.update_layout(**get_plotly_layout(), height=320, xaxis_title="Default Risk (%)", yaxis_title="Number of Loans")
                 st.plotly_chart(fig_hist, use_container_width=True)
 
             # Interactive Filtered Grid
@@ -655,7 +684,7 @@ elif selected_page == "📁 Portfolio Batch Studio":
                 """
                 <div class="cw-card" style="margin-top: 1rem;">
                     <div class="cw-card-header">📋 Detailed Portfolio Audit Grid</div>
-                    <div class="cw-card-subtitle">Filter applicants by risk category and explore individual conformal bounds.</div>
+                    <div class="cw-card-subtitle">Filter applicants by risk category and inspect predicted probabilities.</div>
                 """,
                 unsafe_allow_html=True
             )
@@ -684,35 +713,169 @@ elif selected_page == "📁 Portfolio Batch Studio":
 elif selected_page == "⚡ Model Intelligence":
     render_page_header(
         title="Model Intelligence",
-        subtitle="Experimental model comparison, ROC/PR discrimination curves, and confusion matrix analysis.",
+        subtitle="Experimental model comparison, ROC/PR discrimination curves, confusion matrices, probability calibration, and fairness analysis.",
         tag="ALGORITHM EVALUATION"
     )
 
     df_results = get_cached_comparison_results()
-    if df_results is not None:
-        # Metrics Table Card
+    cal_data = get_cached_json(str(CALIBRATION_RESULTS_FILE))
+    fairness_sum = get_cached_json(str(FAIRNESS_SUMMARY_FILE))
+    test_sz = metadata.get("test_set_size", 29879)
+
+    tab_comp, tab_curves, tab_cal, tab_fair = st.tabs([
+        "📊 Model Comparison & Confusion Matrix",
+        "📈 ROC & Precision-Recall Curves",
+        "🎯 Probability Calibration",
+        "⚖️ Fairness Analysis"
+    ])
+
+    with tab_comp:
+        if df_results is not None:
+            st.markdown(
+                f"""
+                <div class="cw-card">
+                    <div class="cw-card-header">🏆 Algorithm Comparison Table (Held-Out Test Set)</div>
+                    <div class="cw-card-subtitle">Evaluated on {test_sz:,} unseen test applicant records.</div>
+                """,
+                unsafe_allow_html=True
+            )
+            st.dataframe(df_results, use_container_width=True, hide_index=True)
+            st.markdown("</div>", unsafe_allow_html=True)
+
+            col_bar, col_cm = st.columns(2)
+            with col_bar:
+                available_metrics = [c for c in ["ROC-AUC", "PR-AUC", "Recall", "F1", "Log Loss", "Brier Score"] if c in df_results.columns]
+                metric_choice = st.selectbox("Select Metric to Compare", available_metrics)
+                fig_bar = create_model_comparison_bar_chart(df_results, metric_choice)
+                st.plotly_chart(fig_bar, use_container_width=True)
+
+            with col_cm:
+                all_m = metadata.get("all_metrics", [])
+                if all_m:
+                    model_names = [m["model"] for m in all_m]
+                    default_idx = model_names.index(metadata.get("best_model_name", model_names[0])) if metadata.get("best_model_name") in model_names else 0
+                    cm_model_choice = st.selectbox("Select Model Confusion Matrix", model_names, index=default_idx)
+                    chosen_m = next(m for m in all_m if m["model"] == cm_model_choice)
+                    cm_data = np.array([[chosen_m["tn"], chosen_m["fp"]], [chosen_m["fn"], chosen_m["tp"]]])
+                    fig_cm = create_confusion_matrix_heatmap(cm_data, cm_model_choice)
+                    st.plotly_chart(fig_cm, use_container_width=True)
+            with st.expander("📖 Understanding Model Evaluation Metrics (Why Accuracy Alone Is Not Enough)"):
+                st.markdown(
+                    "- **ROC-AUC**: Ability to rank higher-risk applicants above lower-risk applicants across all thresholds.\n"
+                    "- **PR-AUC**: Precision-Recall area — especially informative for imbalanced datasets (~6.7% default rate).\n"
+                    "- **Brier Score**: Mean squared error of predicted probabilities (lower = better probability accuracy).\n"
+                    "- **Log Loss**: Penalizes inaccurate probability estimates, especially confident mistakes (lower = better).\n"
+                    "- **Precision / Recall / F1**: Precision measures how many flagged cases actually defaulted; Recall measures how many actual defaults were caught; F1 is their harmonic mean.\n"
+                    "- **Why not Accuracy alone?** Because ~93.3% of records are non-defaults, a trivial model predicting 'no default' for everyone would achieve >93% accuracy while catching 0 defaults."
+                )
+
+            best_name_mi = metadata.get("best_model_name", "XGBoost")
+            best_row = df_results[df_results["Model"] == best_name_mi].iloc[0] if not df_results[df_results["Model"] == best_name_mi].empty else df_results.iloc[0]
+            st.info(
+                f"**Model Selection Rationale:** **{best_name_mi}** was selected because it achieved the strongest "
+                f"ranking discrimination (ROC-AUC = **{best_row['ROC-AUC']:.4f}**, PR-AUC = **{best_row['PR-AUC']:.4f}**) "
+                f"while handling class imbalance via `scale_pos_weight`. Because raw tree probabilities can be overconfident "
+                f"(Brier = {best_row['Brier Score']:.4f}), post-hoc **Isotonic Calibration** was applied on a separate "
+                f"calibration split, reducing Brier Score to **{cal_data.get('brier_calibrated', 0.0):.4f}** if applied."
+                if cal_data else
+                f"**Model Selection Rationale:** **{best_name_mi}** achieved ROC-AUC = **{best_row['ROC-AUC']:.4f}** and PR-AUC = **{best_row['PR-AUC']:.4f}**."
+            )
+        else:
+            st.info("Run `python -m src.train` to generate model comparison results.")
+
+    with tab_curves:
+        c_roc, c_pr = st.columns(2)
+        with c_roc:
+            roc_path = REPO_ROOT / FIGURES_DIR / "roc_curves_comparison.png"
+            if roc_path.exists():
+                st.image(str(roc_path), caption="ROC Curves — All 4 Models", use_container_width=True)
+        with c_pr:
+            pr_path = REPO_ROOT / FIGURES_DIR / "pr_curves_comparison.png"
+            if pr_path.exists():
+                st.image(str(pr_path), caption="Precision-Recall Curves — All 4 Models", use_container_width=True)
+
+    with tab_cal:
         st.markdown(
             """
             <div class="cw-card">
-                <div class="cw-card-header">🏆 Algorithm Comparison Table (Held-Out Test Set)</div>
-                <div class="cw-card-subtitle">Evaluated on 29,879 unseen test applicant records.</div>
+                <div class="cw-card-header">Discrimination vs. Probability Calibration</div>
+                <div style="font-size: 0.85rem; color: var(--cw-text); line-height: 1.55;">
+                    <b>Discrimination (ROC-AUC)</b> measures how well a model ranks higher-risk applicants above lower-risk applicants.
+                    <b>Calibration (Brier Score &amp; Log Loss)</b> measures how closely predicted probabilities match observed default frequencies at a population level:
+                    <i>if a model is well calibrated, among a sufficiently large group of comparable cases assigned ~20% risk, roughly 20% should experience the event.</i>
+                    Calibration does not automatically change ROC-AUC, because ranking order and probability scale are distinct properties.
+                </div>
+            </div>
             """,
-            unsafe_allow_html=True
+            unsafe_allow_html=True,
         )
-        st.dataframe(df_results, use_container_width=True, hide_index=True)
-        st.markdown("</div>", unsafe_allow_html=True)
+        if cal_data:
+            c1, c2, c3, c4 = st.columns(4)
+            with c1:
+                render_metric_card("Raw Brier Score", f"{cal_data.get('brier_raw', 0):.4f}", "Uncalibrated base model", "#ef4444")
+            with c2:
+                render_metric_card("Calibrated Brier", f"{cal_data.get('brier_calibrated', 0):.4f}", f"Selected: {cal_data.get('best_method', 'isotonic').capitalize()}", "#10b981")
+            with c3:
+                render_metric_card("Raw Log Loss", f"{cal_data.get('log_loss_raw', 0):.4f}", "Uncalibrated base model", "#f59e0b")
+            with c4:
+                render_metric_card("Calibrated Log Loss", f"{cal_data.get('log_loss_calibrated', 0):.4f}", f"Cal: {cal_data.get('cal_sample_size', 11951):,} | Test: {cal_data.get('test_sample_size', 29879):,}", "#3b82f6")
+            st.info(
+                f"{cal_data.get('conclusion', '')} "
+                f"(Calibrated on {cal_data.get('cal_sample_size', 11951):,} dedicated calibration rows; "
+                f"evaluated on {cal_data.get('test_sample_size', 29879):,} isolated test rows.)"
+            )
+        cal_fig = REPO_ROOT / FIGURES_DIR / "calibration_comparison.png"
+        if cal_fig.exists():
+            st.image(str(cal_fig), caption="Reliability Diagrams: Raw vs Platt Scaling vs Isotonic Regression", use_container_width=True)
 
-        col_bar, col_cm = st.columns(2)
-        with col_bar:
-            metric_choice = st.selectbox("Select Metric to Compare", ["ROC-AUC", "PR-AUC", "Recall", "F1", "Brier Score"])
-            fig_bar = create_model_comparison_bar_chart(df_results, metric_choice)
-            st.plotly_chart(fig_bar, use_container_width=True)
-
-        with col_cm:
-            # Render Best Model Confusion Matrix
-            cm_data = np.array([[24747, 3144], [589, 1399]]) # From XGB test evaluation
-            fig_cm = create_confusion_matrix_heatmap(cm_data, "XGBoost (Calibrated)")
-            st.plotly_chart(fig_cm, use_container_width=True)
+    with tab_fair:
+        st.markdown(
+            """
+            <div class="cw-card">
+                <div class="cw-card-header">Understanding Fairness Metrics</div>
+                <div style="font-size: 0.85rem; color: var(--cw-text); line-height: 1.55;">
+                    <ul>
+                        <li><b>Demographic Parity Difference</b>: Difference between the highest and lowest group positive prediction (selection) rates.</li>
+                        <li><b>Equal Opportunity Difference</b>: Difference between the highest and lowest group True Positive Rates (recall on actual defaults).</li>
+                    </ul>
+                    <i>Note: Group-level metrics can reveal disparities, but different fairness definitions can conflict and group averages do not determine whether any single individual decision is fair.</i>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        df_fair_age = get_cached_csv(str(REPO_ROOT / RESULTS_DIR / "fairness_age.csv"))
+        df_fair_dep = get_cached_csv(str(REPO_ROOT / RESULTS_DIR / "fairness_dependents.csv"))
+        if df_fair_age is not None:
+            st.markdown("#### Age Group Fairness Metrics")
+            st.dataframe(df_fair_age, use_container_width=True, hide_index=True)
+            if fairness_sum and "age" in fairness_sum:
+                dp_age = fairness_sum["age"].get("demographic_parity_difference")
+                eo_age = fairness_sum["age"].get("equal_opportunity_difference")
+                st.info(
+                    f"**Age Cohort Observation:** Demographic Parity Difference = **{dp_age}** "
+                    f"and Equal Opportunity Difference = **{eo_age}**. This indicates that positive prediction rates "
+                    f"and recall vary across age groups, reflecting differing historical default rates and credit profiles in the dataset."
+                )
+        if df_fair_dep is not None:
+            st.markdown("#### Dependents Group Fairness Metrics")
+            st.dataframe(df_fair_dep, use_container_width=True, hide_index=True)
+            if fairness_sum and "dependents" in fairness_sum:
+                dp_dep = fairness_sum["dependents"].get("demographic_parity_difference")
+                eo_dep = fairness_sum["dependents"].get("equal_opportunity_difference")
+                st.info(
+                    f"**Dependents Cohort Observation:** Demographic Parity Difference = **{dp_dep}** "
+                    f"and Equal Opportunity Difference = **{eo_dep}**."
+                )
+        cf1, cf2 = st.columns(2)
+        with cf1:
+            fa_img = REPO_ROOT / FIGURES_DIR / "fairness_age_group.png"
+            if fa_img.exists():
+                st.image(str(fa_img), caption="Fairness Metrics by Age Group", use_container_width=True)
+        with cf2:
+            fd_img = REPO_ROOT / FIGURES_DIR / "fairness_dependents_group.png"
+            if fd_img.exists():
+                st.image(str(fd_img), caption="Fairness Metrics by Dependents Group", use_container_width=True)
 
 
 # PAGE 5: EXPLAINABILITY & RECOURSE
@@ -729,6 +892,8 @@ elif selected_page in ["🔍 Explainability & SHAP", "🔍 Explainability & Reco
         "🛠️ Actionable Recourse Theory"
     ])
 
+    best_slug = metadata.get("best_model_name", "XGBoost").lower().replace(" ", "_")
+
     with tab_global:
         st.markdown(
             """
@@ -740,25 +905,26 @@ elif selected_page in ["🔍 Explainability & SHAP", "🔍 Explainability & Reco
             """,
             unsafe_allow_html=True
         )
-        # Load SHAP global summary data
-        shap_global_data = pd.DataFrame([
-            {"feature": "total_past_due", "mean_abs_shap": 0.915},
-            {"feature": "RevolvingUtilizationOfUnsecuredLines", "mean_abs_shap": 0.682},
-            {"feature": "age", "mean_abs_shap": 0.198},
-            {"feature": "DebtRatio", "mean_abs_shap": 0.154},
-            {"feature": "MonthlyIncome", "mean_abs_shap": 0.142},
-            {"feature": "NumberOfTimes90DaysLate", "mean_abs_shap": 0.128},
-            {"feature": "past_due_severity", "mean_abs_shap": 0.115},
-            {"feature": "income_per_dependent", "mean_abs_shap": 0.098},
-            {"feature": "NumberOfOpenCreditLinesAndLoans", "mean_abs_shap": 0.082},
-            {"feature": "has_past_due", "mean_abs_shap": 0.076}
-        ])
-        fig_shap = create_shap_summary_bar_chart(shap_global_data)
-        st.plotly_chart(fig_shap, use_container_width=True)
+        shap_global_data = get_cached_csv(str(REPO_ROOT / RESULTS_DIR / "shap_importance.csv"))
+        if shap_global_data is not None and not shap_global_data.empty:
+            fig_shap = create_shap_summary_bar_chart(shap_global_data.head(12))
+            st.plotly_chart(fig_shap, use_container_width=True)
+            st.caption(
+                "Global SHAP importance (mean |SHAP|) shows which features generally drive model predictions across "
+                "the evaluated population. It does NOT explain any single individual applicant's prediction — "
+                "use the 'Applicant Waterfall Analysis' tab or 'Risk Assessment' page for individual explanations."
+            )
+            with st.expander("📖 Feature Descriptions (All 17 Model Features)"):
+                desc_rows = [
+                    {"Feature": f, "Description": FEATURE_DESCRIPTIONS.get(f, "Unknown — inspect pipeline.")}
+                    for f in shap_global_data["feature"].tolist()
+                ]
+                st.dataframe(pd.DataFrame(desc_rows), use_container_width=True, hide_index=True)
+        else:
+            st.info("Run `python -m src.post_train_analysis` to generate global SHAP importance.")
         st.markdown("</div>", unsafe_allow_html=True)
 
-        # Beeswarm Plot Image Display
-        shap_fig_path = REPO_ROOT / FIGURES_DIR / "shap_beeswarm.png"
+        shap_fig_path = REPO_ROOT / FIGURES_DIR / f"shap_summary_{best_slug}.png"
         if shap_fig_path.exists():
             st.image(str(shap_fig_path), caption="SHAP Summary Beeswarm Plot", use_container_width=True)
 
@@ -766,18 +932,55 @@ elif selected_page in ["🔍 Explainability & SHAP", "🔍 Explainability & Reco
         st.markdown(
             """
             <div class="cw-card">
-                <div class="cw-card-header">Local SHAP Waterfall Explanation Concept</div>
+                <div class="cw-card-header">Local SHAP Applicant Explanation</div>
                 <div class="cw-card-subtitle">
-                    Examines how individual applicant attributes shift the predicted default log-odds from the base value.
+                    Computes real-time SHAP feature contributions showing how each attribute shifts default risk for a sample applicant.
                 </div>
             """,
             unsafe_allow_html=True
         )
-        shap_waterfall_path = REPO_ROOT / FIGURES_DIR / "shap_waterfall_sample.png"
-        if shap_waterfall_path.exists():
-            st.image(str(shap_waterfall_path), caption="Individual Applicant SHAP Waterfall Plot", use_container_width=True)
-        else:
-            st.info("Use the 'Risk Assessment' page to generate interactive local SHAP explanations for any custom applicant profile.")
+        sample_choice = st.selectbox(
+            "Select Sample Applicant Profile",
+            ["Moderate Risk Borrower", "High Risk Delinquent Borrower", "Low Risk Prime Borrower"]
+        )
+        presets = {
+            "Moderate Risk Borrower": {
+                "RevolvingUtilizationOfUnsecuredLines": 0.48, "age": 39,
+                "NumberOfTime30-59DaysPastDueNotWorse": 1, "DebtRatio": 0.42,
+                "MonthlyIncome": 4800.0, "NumberOfOpenCreditLinesAndLoans": 7,
+                "NumberOfTimes90DaysLate": 0, "NumberRealEstateLoansOrLines": 1,
+                "NumberOfTime60-89DaysPastDueNotWorse": 0, "NumberOfDependents": 1,
+            },
+            "High Risk Delinquent Borrower": {
+                "RevolvingUtilizationOfUnsecuredLines": 0.92, "age": 29,
+                "NumberOfTime30-59DaysPastDueNotWorse": 2, "DebtRatio": 0.85,
+                "MonthlyIncome": 2600.0, "NumberOfOpenCreditLinesAndLoans": 11,
+                "NumberOfTimes90DaysLate": 2, "NumberRealEstateLoansOrLines": 0,
+                "NumberOfTime60-89DaysPastDueNotWorse": 1, "NumberOfDependents": 2,
+            },
+            "Low Risk Prime Borrower": {
+                "RevolvingUtilizationOfUnsecuredLines": 0.08, "age": 52,
+                "NumberOfTime30-59DaysPastDueNotWorse": 0, "DebtRatio": 0.18,
+                "MonthlyIncome": 9500.0, "NumberOfOpenCreditLinesAndLoans": 6,
+                "NumberOfTimes90DaysLate": 0, "NumberRealEstateLoansOrLines": 2,
+                "NumberOfTime60-89DaysPastDueNotWorse": 0, "NumberOfDependents": 1,
+            },
+        }
+        chosen_profile = presets[sample_choice]
+        pred_local = predict_single(chosen_profile, pipeline, model, feature_list, risk_thresholds)
+        shap_local = explain_single(model, chosen_profile, pipeline, feature_list)
+        st.markdown(
+            f"**Predicted Serious Delinquency Risk:** `{pred_local['probability']*100:.1f}%` "
+            f"({pred_local['risk_label']}) — Model: `{metadata.get('best_model_name', 'XGBoost')}`"
+        )
+        wf_fig_local = create_waterfall_figure(shap_local, chosen_profile, title=f"SHAP Waterfall — {sample_choice}")
+        st.pyplot(wf_fig_local, use_container_width=True)
+        plt.close(wf_fig_local)
+        render_local_shap_explanation(
+            shap_local.get("shap_values", {}),
+            chosen_profile,
+            output_space=shap_local.get("output_space", "log-odds (margin)"),
+        )
         st.markdown("</div>", unsafe_allow_html=True)
 
     with tab_recourse:
@@ -786,12 +989,12 @@ elif selected_page in ["🔍 Explainability & SHAP", "🔍 Explainability & Reco
             <div class="cw-card">
                 <div class="cw-card-header">Algorithmic Recourse & Actionability Mathematical Formulation</div>
                 <div class="cw-card-subtitle">How CreditWise solves for minimal-effort applicant credit recovery.</div>
-                <div style="line-height: 1.6; color: #cbd5e1; font-size: 0.9rem; margin-top: 0.8rem;">
+                <div style="line-height: 1.6; color: var(--cw-text); font-size: 0.9rem; margin-top: 0.8rem;">
                     <p>
                         While SHAP explains feature attributions in hindsight, <b>Algorithmic Recourse</b> solves an inverse optimization problem:
                         finding the minimum actionable perturbation vector <b>δ*</b> such that the modified profile <b>x' = x + δ*</b> achieves a predicted default probability below target threshold <b>θ</b>:
                     </p>
-                    <div style="background: #0b0f19; padding: 0.8rem; border-radius: 8px; border: 1px solid #1e293b; font-family: monospace; color: #60a5fa; margin: 0.8rem 0;">
+                    <div class="cw-mono" style="background: var(--cw-subtle); padding: 0.8rem; border-radius: 8px; border: 1px solid var(--cw-border); color: var(--cw-primary); margin: 0.8rem 0;">
                         arg min_{δ} ||δ||_W  subject to  f(x + δ) &le; θ  and  δ_immutable = 0
                     </div>
                     <ul>
@@ -857,29 +1060,65 @@ elif selected_page == "🧪 What-If Simulator":
         sim_prob, sim_cat = sim_res["probability"], sim_res["risk_category"]
 
         delta_pp = (sim_prob - base_prob) * 100.0
+        rel_pct = ((sim_prob - base_prob) / base_prob * 100.0) if base_prob > 0 else 0.0
 
         st.markdown(
             f"""
             <div class="cw-card">
                 <div class="cw-card-header">📊 Real-Time Sensitivity Analysis</div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1rem 0;">
-                    <div style="background: #1e293b; padding: 1rem; border-radius: 8px;">
-                        <div style="font-size: 0.75rem; color: #94a3b8;">BASELINE PROFILE</div>
-                        <div style="font-size: 1.6rem; font-weight: 800; color: #34d399;">{base_prob*100:.1f}%</div>
-                        <div style="font-size: 0.75rem; color: #cbd5e1;">Risk: {base_cat}</div>
+                    <div style="background: var(--cw-subtle); border: 1px solid var(--cw-border); padding: 1rem; border-radius: 8px;">
+                        <div style="font-size: 0.72rem; font-weight: 600; color: var(--cw-muted);">BASELINE PROFILE</div>
+                        <div class="cw-mono" style="font-size: 1.6rem; font-weight: 800; color: #16A34A;">{base_prob*100:.1f}%</div>
+                        <div style="font-size: 0.75rem; color: var(--cw-text);">Risk: {base_cat}</div>
                     </div>
-                    <div style="background: #1e293b; padding: 1rem; border-radius: 8px;">
-                        <div style="font-size: 0.75rem; color: #94a3b8;">MODIFIED PROFILE</div>
-                        <div style="font-size: 1.6rem; font-weight: 800; color: {'#f87171' if sim_prob > base_prob else '#34d399'};">{sim_prob*100:.1f}%</div>
-                        <div style="font-size: 0.75rem; color: #cbd5e1;">Risk: {sim_cat}</div>
+                    <div style="background: var(--cw-subtle); border: 1px solid var(--cw-border); padding: 1rem; border-radius: 8px;">
+                        <div style="font-size: 0.72rem; font-weight: 600; color: var(--cw-muted);">MODIFIED PROFILE</div>
+                        <div class="cw-mono" style="font-size: 1.6rem; font-weight: 800; color: {'#DC2626' if sim_prob > base_prob else '#16A34A'};">{sim_prob*100:.1f}%</div>
+                        <div style="font-size: 0.75rem; color: var(--cw-text);">Risk: {sim_cat}</div>
                     </div>
                 </div>
-                <div style="background: rgba(37, 99, 235, 0.15); border: 1px solid #2563eb; padding: 0.85rem; border-radius: 8px; font-weight: 700; color: #60a5fa;">
-                    Probability Shift: {delta_pp:+.1f} percentage points ({base_cat} ➔ {sim_cat})
+                <div class="cw-mono" style="background: var(--cw-badge-tag-bg); border: 1px solid var(--cw-primary); padding: 0.85rem; border-radius: 8px; font-weight: 700; color: var(--cw-badge-tag-text);">
+                    Probability Shift: {delta_pp:+.1f} percentage points ({rel_pct:+.1f}% relative) | {base_cat} ➔ {sim_cat}
                 </div>
             </div>
             """,
             unsafe_allow_html=True
+        )
+
+        # Before-and-after comparison table + hypothetical counterfactual recourse
+        comp_rows = []
+        for feat_k in ["RevolvingUtilizationOfUnsecuredLines", "MonthlyIncome", "DebtRatio", "NumberOfTime30-59DaysPastDueNotWorse", "NumberOfTimes90DaysLate"]:
+            if base_input[feat_k] != sim_input[feat_k]:
+                comp_rows.append({
+                    "Feature": feat_k,
+                    "Baseline": base_input[feat_k],
+                    "Modified": sim_input[feat_k],
+                    "Direction": "Increased" if sim_input[feat_k] > base_input[feat_k] else "Decreased",
+                })
+        if comp_rows:
+            st.markdown("#### Before-and-After Feature Comparison")
+            st.dataframe(pd.DataFrame(comp_rows), use_container_width=True, hide_index=True)
+
+        sim_recourse = generate_counterfactual_recourse(model, sim_input, pipeline)
+        if not sim_recourse.get("already_eligible"):
+            with st.expander("🛠️ Hypothetical Counterfactual Recourse for Modified Profile"):
+                if sim_recourse.get("is_recourse_found"):
+                    st.success(
+                        f"Counterfactual scenario reaches Low Risk ({sim_recourse['counterfactual_probability_pct']:.1f}%, "
+                        f"{sim_recourse['absolute_change_pp']:+.1f} pp)."
+                    )
+                else:
+                    st.warning(
+                        f"No single counterfactual reached < 28.0% within constraints (lowest achieved: "
+                        f"{sim_recourse['counterfactual_probability_pct']:.1f}%)."
+                    )
+                if sim_recourse.get("delta_table"):
+                    st.dataframe(pd.DataFrame(sim_recourse["delta_table"]), use_container_width=True, hide_index=True)
+
+        st.caption(
+            "⚠️ This is a hypothetical model-based scenario, not a financial recommendation or a guarantee "
+            "of an improved real-world credit outcome. Immutable attributes such as age are never recommended for change."
         )
 
 
@@ -891,18 +1130,23 @@ elif selected_page == "📘 Methodology & Ethics":
         tag="ACADEMIC METHODOLOGY"
     )
 
-    tab1, tab2, tab3 = st.tabs(["⚙️ System Architecture", "📈 Probability Calibration", "⚖️ Responsible AI & Fairness"])
+    tab1, tab2, tab3, tab4 = st.tabs([
+        "⚙️ System Architecture",
+        "📈 Probability Calibration",
+        "⚖️ Responsible AI & Fairness",
+        "⚠️ Dataset & Model Limitations"
+    ])
 
     with tab1:
         st.markdown(
             """
             <div class="cw-card">
                 <div class="cw-card-header">Dataset & Pipeline Architecture</div>
-                <div style="line-height: 1.6; color: #cbd5e1; font-size: 0.9rem;">
+                <div style="line-height: 1.6; color: var(--cw-text); font-size: 0.9rem;">
                     <ul>
                         <li><b>Dataset</b>: Kaggle <i>Give Me Some Credit</i> (150,000 anonymized borrower records).</li>
                         <li><b>Target Variable</b>: <code>SeriousDlqin2yrs</code> (Binary: 0 = No Default, 1 = Default within 2 years).</li>
-                        <li><b>Preprocessing</b>: Median Imputation + Robust Scaling pipeline built with scikit-learn.</li>
+                        <li><b>Preprocessing</b>: Median Imputation + Standard Scaling pipeline built with scikit-learn (fit strictly on training data).</li>
                         <li><b>Imbalance Handling</b>: <code>scale_pos_weight</code> (XGBoost) and <code>class_weight='balanced'</code> (Logistic Regression, RF, LightGBM).</li>
                     </ul>
                 </div>
@@ -912,32 +1156,37 @@ elif selected_page == "📘 Methodology & Ethics":
         )
 
     with tab2:
+        cal_data = get_cached_json(str(CALIBRATION_RESULTS_FILE))
+        b_raw = cal_data.get("brier_raw", 0.0) if cal_data else 0.0
+        b_cal = cal_data.get("brier_calibrated", 0.0) if cal_data else 0.0
+        pct_imp = ((b_raw - b_cal) / b_raw * 100.0) if b_raw > 0 else 0.0
+        method_lbl = cal_data.get("best_method", "isotonic").capitalize() if cal_data else "Isotonic"
         st.markdown(
-            """
+            f"""
             <div class="cw-card">
-                <div class="cw-card-header">Isotonic Probability Calibration</div>
+                <div class="cw-card-header">{method_lbl} Probability Calibration</div>
                 <div class="cw-card-subtitle">
-                    Raw tree model probabilities can be overconfident. Isotonic calibration aligns predicted scores with true default frequencies.
+                    Raw tree model probabilities can be overconfident. Calibration is fit on a dedicated validation split and evaluated on the isolated test set.
                 </div>
                 <div style="display: flex; gap: 2rem; margin-top: 1rem;">
                     <div>
                         <div style="font-size: 0.8rem; color: #94a3b8;">Uncalibrated Brier Score</div>
-                        <div style="font-size: 1.5rem; font-weight: 700; color: #f87171;">0.1134</div>
+                        <div style="font-size: 1.5rem; font-weight: 700; color: #f87171;">{b_raw:.4f}</div>
                     </div>
                     <div>
                         <div style="font-size: 0.8rem; color: #94a3b8;">Calibrated Brier Score</div>
-                        <div style="font-size: 1.5rem; font-weight: 700; color: #34d399;">0.0498</div>
+                        <div style="font-size: 1.5rem; font-weight: 700; color: #34d399;">{b_cal:.4f}</div>
                     </div>
                     <div>
-                        <div style="font-size: 0.8rem; color: #94a3b8;">Calibration Improvement</div>
-                        <div style="font-size: 1.5rem; font-weight: 700; color: #60a5fa;">-56.1%</div>
+                        <div style="font-size: 0.8rem; color: #94a3b8;">Brier Reduction</div>
+                        <div style="font-size: 1.5rem; font-weight: 700; color: #60a5fa;">-{pct_imp:.1f}%</div>
                     </div>
                 </div>
             </div>
             """,
             unsafe_allow_html=True
         )
-        calib_fig_path = REPO_ROOT / FIGURES_DIR / "calibration_curve.png"
+        calib_fig_path = REPO_ROOT / FIGURES_DIR / "calibration_comparison.png"
         if calib_fig_path.exists():
             st.image(str(calib_fig_path), caption="Reliability Diagram (Calibration Curve)", use_container_width=True)
 
@@ -945,24 +1194,48 @@ elif selected_page == "📘 Methodology & Ethics":
         st.markdown(
             """
             <div class="cw-card">
-                <div class="cw-card-header">Group-Level Fairness Analysis (Age Demographics)</div>
+                <div class="cw-card-header">Group-Level Fairness Analysis (Age & Dependents)</div>
                 <div class="cw-card-subtitle">
-                    Evaluated subgroup disparity across Young (&lt;35), Middle-Aged (35-60), and Senior (&gt;60) borrower cohorts.
+                    Measured subgroup metrics on the isolated test set across Age and Dependents cohorts.
                 </div>
             """,
             unsafe_allow_html=True
         )
-        fairness_df = pd.DataFrame([
-            {"Age Group": "Young (<35)", "Sample Count": 4210, "Selection Rate": 0.182, "FPR": 0.145, "FNR": 0.285},
-            {"Age Group": "Middle-Aged (35-60)", "Sample Count": 16420, "Selection Rate": 0.148, "FPR": 0.118, "FNR": 0.298},
-            {"Age Group": "Senior (>60)", "Sample Count": 9249, "Selection Rate": 0.089, "FPR": 0.068, "FNR": 0.312}
-        ])
-        st.dataframe(fairness_df, use_container_width=True, hide_index=True)
+        fairness_df = get_cached_csv(str(REPO_ROOT / RESULTS_DIR / "fairness_age.csv"))
+        if fairness_df is not None:
+            st.dataframe(fairness_df, use_container_width=True, hide_index=True)
+        fairness_dep_df = get_cached_csv(str(REPO_ROOT / RESULTS_DIR / "fairness_dependents.csv"))
+        if fairness_dep_df is not None:
+            st.dataframe(fairness_dep_df, use_container_width=True, hide_index=True)
         st.markdown(
             """
             <div style="font-size: 0.78rem; color: #94a3b8; margin-top: 0.5rem;">
                 ⚠️ <b>Responsible AI Notice</b>: Demographic group disparities reflect underlying credit history distributions in historical data. Model outputs must be paired with human review.
             </div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
+    with tab4:
+        st.markdown(
+            """
+            <div class="cw-card">
+                <div class="cw-card-header">Dataset, Statistical, and Deployment Limitations</div>
+                <div style="line-height: 1.65; color: var(--cw-text); font-size: 0.9rem;">
+                    <ol>
+                        <li><b>Dataset Scope:</b> CreditWise is trained on the Kaggle <i>Give Me Some Credit</i> dataset.</li>
+                        <li><b>Target Definition:</b> <code>SeriousDlqin2yrs</code> represents serious delinquency within the dataset's 2-year observation period — not guaranteed loan approval or repayment amounts.</li>
+                        <li><b>Population Representativeness:</b> The dataset may not represent all borrower populations or credit products.</li>
+                        <li><b>Geographic &amp; Regulatory Context:</b> It must <b>not</b> be assumed to represent Indian borrowers or the Indian lending environment without local validation.</li>
+                        <li><b>Historical Biases:</b> Historical credit patterns in the training data may reflect sampling or systemic biases.</li>
+                        <li><b>SHAP Interpretation:</b> SHAP values explain model associations and internal feature attributions, <b>not</b> real-world causation.</li>
+                        <li><b>Probabilistic Estimates:</b> Predicted probabilities are statistical estimates, not guarantees for any individual applicant.</li>
+                        <li><b>Hypothetical Counterfactuals:</b> Counterfactual scenarios are model-based simulations and do not guarantee real-world credit score improvements or loan approval.</li>
+                        <li><b>Fairness Sensitivity:</b> Fairness metrics depend on the chosen subgroup definitions, labels, and thresholds, and cannot certify universal fairness.</li>
+                        <li><b>Distribution Shift:</b> Model performance and calibration can degrade when applied to different populations or future economic regimes; external validation is required before any production deployment.</li>
+                    </ol>
+                </div>
             </div>
             """,
             unsafe_allow_html=True

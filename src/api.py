@@ -153,6 +153,57 @@ def health_check():
         )
 
 
+@app.get("/model/info", tags=["System Information"])
+def get_model_info():
+    """Returns loaded model metadata, feature list, and risk thresholds."""
+    try:
+        arts = get_system_artefacts()
+        meta = arts.get("metadata", {})
+        return {
+            "best_model_name": meta.get("best_model_name", "Unknown"),
+            "feature_count": len(arts.get("feature_names", [])),
+            "feature_names": arts.get("feature_names", []),
+            "risk_thresholds": RISK_THRESHOLDS,
+            "dataset_size": meta.get("dataset_size"),
+            "train_set_size": meta.get("train_set_size"),
+            "cal_set_size": meta.get("cal_set_size"),
+            "test_set_size": meta.get("test_set_size"),
+            "random_seed": meta.get("random_seed"),
+        }
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Model info unavailable: {e}"
+        )
+
+
+@app.get("/model/performance", tags=["System Information"])
+def get_model_performance():
+    """Returns model comparison metrics and probability calibration evaluation results."""
+    try:
+        import json
+        from src.config import CALIBRATION_RESULTS_FILE
+
+        arts = get_system_artefacts()
+        meta = arts.get("metadata", {})
+
+        cal_results = {}
+        if CALIBRATION_RESULTS_FILE.exists():
+            with open(CALIBRATION_RESULTS_FILE) as f:
+                cal_results = json.load(f)
+
+        return {
+            "best_model_name": meta.get("best_model_name"),
+            "models": meta.get("all_metrics", []),
+            "calibration": cal_results,
+        }
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Model performance unavailable: {e}"
+        )
+
+
 @app.post("/predict", response_model=SinglePredictionResponse, tags=["Inference"])
 def predict_applicant_risk(profile: ApplicantProfile):
     """Computes default probability and risk classification for a single loan applicant."""
@@ -266,22 +317,10 @@ def explain_applicant_risk(profile: ApplicantProfile):
         )
 
 
-from src.conformal import calculate_conformal_interval
 from src.counterfactual import generate_counterfactual_recourse
 from src.narrative import generate_executive_narrative
 from src.pdf_generator import generate_credit_dossier_pdf
 from fastapi.responses import Response
-
-
-class ConformalResponse(BaseModel):
-    point_probability: float
-    lower_bound: float
-    upper_bound: float
-    lower_bound_pct: float
-    upper_bound_pct: float
-    confidence_level: float
-    certainty_tier: str
-    certainty_description: str
 
 
 class RecourseStep(BaseModel):
@@ -310,21 +349,6 @@ class NarrativeResponse(BaseModel):
     key_risk_drivers: List[str]
 
 
-@app.post("/conformal", response_model=ConformalResponse, tags=["Uncertainty Quantification"])
-def evaluate_conformal_uncertainty(profile: ApplicantProfile, confidence_level: float = 0.95):
-    """Calculates conformal prediction interval and uncertainty band for applicant risk."""
-    try:
-        raw_dict = profile.to_raw_dict()
-        validated = validate_applicant_input(raw_dict)
-        pred_res = predict_single(validated, use_calibrated=True)
-        prob = pred_res["default_probability"]
-        res = calculate_conformal_interval(prob, confidence_level=confidence_level)
-        return ConformalResponse(**res)
-    except Exception as e:
-        logger.error("API /conformal error: %s", e, exc_info=True)
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-
-
 @app.post("/recourse", response_model=RecourseResponse, tags=["Explainability"])
 def get_actionable_recourse(profile: ApplicantProfile, target_threshold: float = 0.28):
     """Generates actionable counterfactual steps to help applicant reach low-risk threshold."""
@@ -350,15 +374,13 @@ def get_executive_narrative(profile: ApplicantProfile):
         validated = validate_applicant_input(raw_dict)
         pred_res = predict_single(validated, use_calibrated=True)
         prob = pred_res["default_probability"]
-        conf_res = calculate_conformal_interval(prob)
-        
+
         shap_exp = explain_single(arts["model"], validated, arts["pipeline"], arts["feature_names"])
         shap_vals = shap_exp.get("shap_values", {})
 
         narrative = generate_executive_narrative(
             validated,
             {"probability": prob, "risk_category": pred_res["risk_label"]},
-            conformal_result=conf_res,
             shap_contributions=shap_vals
         )
         return NarrativeResponse(**narrative)
@@ -376,15 +398,13 @@ def download_pdf_dossier(profile: ApplicantProfile):
         validated = validate_applicant_input(raw_dict)
         pred_res = predict_single(validated, use_calibrated=True)
         prob = pred_res["default_probability"]
-        conf_res = calculate_conformal_interval(prob)
-        
+
         shap_exp = explain_single(arts["model"], validated, arts["pipeline"], arts["feature_names"])
         shap_vals = shap_exp.get("shap_values", {})
 
         narrative = generate_executive_narrative(
             validated,
             {"probability": prob, "risk_category": pred_res["risk_label"]},
-            conformal_result=conf_res,
             shap_contributions=shap_vals
         )
 
@@ -393,10 +413,12 @@ def download_pdf_dossier(profile: ApplicantProfile):
         pdf_bytes = generate_credit_dossier_pdf(
             applicant_data=validated,
             prediction_result={"probability": prob, "risk_category": pred_res["risk_label"]},
-            conformal_result=conf_res,
             shap_contributions=shap_vals,
             narrative_result=narrative,
-            counterfactual_result=recourse
+            counterfactual_result=recourse,
+            model_name=arts.get("metadata", {}).get("best_model_name", "XGBoost (Calibrated)"),
+            shap_output_space=shap_exp.get("output_space", "log-odds (margin)"),
+            risk_thresholds=RISK_THRESHOLDS,
         )
 
         return Response(

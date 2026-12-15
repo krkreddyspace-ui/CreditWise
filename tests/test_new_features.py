@@ -2,11 +2,10 @@
 CreditWise — Advanced Features Test Suite
 =========================================
 Unit and integration tests for:
-- Conformal Prediction & Uncertainty Quantification (ICP)
 - Actionable Algorithmic Recourse & Counterfactuals
 - Natural Language Underwriter Executive Narrative Generator
 - Automated PDF Loan Audit & Decision Dossier Generation
-- FastAPI Endpoints for Conformal, Recourse, Narrative, and PDF Dossier
+- FastAPI Endpoints for Recourse, Narrative, Model Info/Performance, and PDF Dossier
 """
 
 import io
@@ -14,7 +13,6 @@ import pytest
 import numpy as np
 from fastapi.testclient import TestClient
 
-from src.conformal import calculate_conformal_interval
 from src.counterfactual import generate_counterfactual_recourse
 from src.narrative import generate_executive_narrative
 from src.pdf_generator import generate_credit_dossier_pdf
@@ -22,29 +20,6 @@ from src.predict import load_artefacts
 from src.api import app
 
 client = TestClient(app)
-
-
-# ---------------------------------------------------------------------------
-# Conformal Prediction Tests
-# ---------------------------------------------------------------------------
-
-def test_conformal_interval_bounds():
-    res = calculate_conformal_interval(0.25, confidence_level=0.95)
-    assert 0.0 <= res["lower_bound"] <= 0.25
-    assert 0.25 <= res["upper_bound"] <= 1.0
-    assert res["confidence_percentage"] == 95.0
-    assert "certainty_tier" in res
-    assert "margin_of_error" in res
-
-
-def test_conformal_interval_edge_probabilities():
-    res_zero = calculate_conformal_interval(0.0)
-    assert res_zero["lower_bound"] == 0.0
-    assert res_zero["upper_bound"] > 0.0
-
-    res_one = calculate_conformal_interval(1.0)
-    assert res_one["upper_bound"] == 1.0
-    assert res_one["lower_bound"] < 1.0
 
 
 # ---------------------------------------------------------------------------
@@ -116,11 +91,10 @@ def test_executive_narrative_generation():
         "NumberOfTimes90DaysLate": 0
     }
     pred_res = {"probability": 0.045, "risk_category": "Low Risk"}
-    conf_res = calculate_conformal_interval(0.045)
     shap_sample = {"RevolvingUtilizationOfUnsecuredLines": -0.15, "total_past_due": -0.45, "DebtRatio": 0.05}
 
     narrative = generate_executive_narrative(
-        sample_data, pred_res, conformal_result=conf_res, shap_contributions=shap_sample
+        sample_data, pred_res, shap_contributions=shap_sample
     )
 
     assert "Favorable" in narrative["executive_headline"] or "Low" in narrative["executive_headline"]
@@ -146,14 +120,12 @@ def test_pdf_dossier_generation():
         "NumberOfDependents": 1
     }
     pred_res = {"probability": 0.052, "risk_category": "Low Risk"}
-    conf_res = calculate_conformal_interval(0.052)
     shap_sample = {"RevolvingUtilizationOfUnsecuredLines": -0.10, "DebtRatio": 0.04}
-    narrative = generate_executive_narrative(sample_data, pred_res, conformal_result=conf_res)
+    narrative = generate_executive_narrative(sample_data, pred_res)
 
     pdf_bytes = generate_credit_dossier_pdf(
         applicant_data=sample_data,
         prediction_result=pred_res,
-        conformal_result=conf_res,
         shap_contributions=shap_sample,
         narrative_result=narrative
     )
@@ -166,27 +138,6 @@ def test_pdf_dossier_generation():
 # ---------------------------------------------------------------------------
 # New FastAPI REST Endpoints Tests
 # ---------------------------------------------------------------------------
-
-def test_api_conformal_endpoint():
-    payload = {
-        "RevolvingUtilizationOfUnsecuredLines": 0.25,
-        "age": 40,
-        "NumberOfTime30-59DaysPastDueNotWorse": 0,
-        "DebtRatio": 0.30,
-        "MonthlyIncome": 6000.0,
-        "NumberOfOpenCreditLinesAndLoans": 8,
-        "NumberOfTimes90DaysLate": 0,
-        "NumberRealEstateLoansOrLines": 1,
-        "NumberOfTime60-89DaysPastDueNotWorse": 0,
-        "NumberOfDependents": 1
-    }
-    resp = client.post("/conformal", json=payload)
-    assert resp.status_code == 200
-    data = resp.json()
-    assert "lower_bound" in data
-    assert "upper_bound" in data
-    assert "certainty_tier" in data
-
 
 def test_api_recourse_endpoint():
     payload = {
@@ -245,3 +196,122 @@ def test_api_pdf_dossier_endpoint():
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "application/pdf"
     assert resp.content.startswith(b"%PDF")
+
+
+def test_no_conformal_module_or_artifact_required():
+    from pathlib import Path
+    import sys
+    assert not (Path("src") / "conformal.py").exists()
+    assert not (Path("models") / "conformal_quantiles.json").exists()
+    assert "src.conformal" not in sys.modules
+    resp_conf = client.post("/conformal", json={})
+    assert resp_conf.status_code == 404
+
+
+def test_fairness_summary_metrics():
+    import pandas as pd
+    from src.fairness import compute_fairness_summary
+
+    df_g = pd.DataFrame([
+        {"Age Group": "Under 30", "selection_rate": 0.15, "recall (TPR)": 0.70, "FPR": 0.10, "FNR": 0.30},
+        {"Age Group": "Over 60", "selection_rate": 0.05, "recall (TPR)": 0.60, "FPR": 0.04, "FNR": 0.40},
+    ])
+    summary = compute_fairness_summary(df_g)
+    assert summary["demographic_parity_difference"] == 0.10
+    assert summary["equal_opportunity_difference"] == 0.10
+
+
+def test_batch_prediction_with_missing_values():
+    import pandas as pd
+    from src.predict import predict_batch
+
+    df = pd.DataFrame([
+        {
+            "RevolvingUtilizationOfUnsecuredLines": 0.25,
+            "age": 42,
+            "NumberOfTime30-59DaysPastDueNotWorse": 0,
+            "DebtRatio": 0.30,
+            "MonthlyIncome": None,
+            "NumberOfOpenCreditLinesAndLoans": 6,
+            "NumberOfTimes90DaysLate": 0,
+            "NumberRealEstateLoansOrLines": 1,
+            "NumberOfTime60-89DaysPastDueNotWorse": 0,
+            "NumberOfDependents": None,
+        }
+    ])
+    res = predict_batch(df, use_calibrated=True)
+    assert "default_probability" in res.columns
+    assert 0.0 <= float(res["default_probability"].iloc[0]) <= 1.0
+
+
+def test_api_model_info_and_performance():
+    resp_info = client.get("/model/info")
+    assert resp_info.status_code == 200
+    info = resp_info.json()
+    assert "best_model_name" in info
+    assert info["feature_count"] == 17
+
+    resp_perf = client.get("/model/performance")
+    assert resp_perf.status_code == 200
+    perf = resp_perf.json()
+    assert len(perf["models"]) == 4
+    assert "calibration" in perf
+    assert "conformal" not in perf
+
+
+def test_api_batch_empty_rejected():
+    resp = client.post("/predict/batch", json={"applicants": []})
+    assert resp.status_code == 400
+
+
+def test_shap_explain_output_space_and_waterfall():
+    import matplotlib.pyplot as plt
+    from src.explainability import explain_single, create_waterfall_figure, FEATURE_DESCRIPTIONS
+    from src.feature_engineering import get_all_feature_names
+
+    arts = load_artefacts(use_calibrated=True)
+    all_feats = get_all_feature_names()
+    for f in all_feats:
+        assert f in FEATURE_DESCRIPTIONS, f"Missing description for {f}"
+
+    sample = {
+        "RevolvingUtilizationOfUnsecuredLines": 0.45,
+        "age": 42,
+        "NumberOfTime30-59DaysPastDueNotWorse": 1,
+        "DebtRatio": 0.35,
+        "MonthlyIncome": 5200.0,
+        "NumberOfOpenCreditLinesAndLoans": 7,
+        "NumberOfTimes90DaysLate": 0,
+        "NumberRealEstateLoansOrLines": 1,
+        "NumberOfTime60-89DaysPastDueNotWorse": 0,
+        "NumberOfDependents": 1,
+    }
+    res = explain_single(arts["model"], sample, arts["pipeline"], arts["feature_names"])
+    assert res["output_space"] == "log-odds (margin)"
+    assert abs(res["raw_prediction"] - (res["base_value"] + sum(res["raw_sv"]))) < 1e-4
+
+    fig = create_waterfall_figure(res, sample)
+    assert fig is not None
+    plt.close(fig)
+
+
+def test_counterfactual_strict_threshold_and_disclaimer():
+    arts = load_artefacts(use_calibrated=True)
+    sample = {
+        "RevolvingUtilizationOfUnsecuredLines": 0.88,
+        "age": 34,
+        "NumberOfTime30-59DaysPastDueNotWorse": 2,
+        "DebtRatio": 0.65,
+        "MonthlyIncome": 3200.0,
+        "NumberOfOpenCreditLinesAndLoans": 9,
+        "NumberOfTimes90DaysLate": 1,
+        "NumberRealEstateLoansOrLines": 0,
+        "NumberOfTime60-89DaysPastDueNotWorse": 1,
+        "NumberOfDependents": 2,
+    }
+    rec = generate_counterfactual_recourse(arts["model"], sample, arts["pipeline"], target_threshold=0.28)
+    assert rec["modified_profile"]["age"] == 34
+    assert rec["modified_profile"]["NumberOfDependents"] == 2
+    assert "disclaimer" in rec
+    if rec["is_recourse_found"]:
+        assert rec["counterfactual_probability"] <= 0.28

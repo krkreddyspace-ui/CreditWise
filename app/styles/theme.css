@@ -1,49 +1,141 @@
-/* Superdesign CreditWise Dark Fintech Design System */
+/* CreditWise Enterprise Fintech Design System (Integrated from Stitch) */
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Source+Code+Pro:wght@400;500;600;700&display=swap');
 
 :root {
-  --bg-dark: #0b0f19;
-  --bg-card: #111827;
-  --bg-card-hover: #1f2937;
-  --border-color: #1f2937;
-  --border-highlight: #374151;
-  --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --accent-blue: #3b82f6;
-  --accent-cyan: #06b6d4;
-  --risk-low: #10b981;
-  --risk-medium: #f59e0b;
-  --risk-high: #ef4444;
+  /* Brand & Semantic Accents */
+  --cw-primary: #2563EB;
+  --cw-primary-hover: #1D4ED8;
+  --cw-primary-container: #DBE1FF;
+  --cw-on-primary-container: #00174B;
+  --cw-secondary-blue: #3B82F6;
+  --cw-cyan: #06B6D4;
+
+  --cw-success: #16A34A;
+  --cw-success-bg: #C5FFC8;
+  --cw-success-text: #003914;
+  --cw-warning: #F59E0B;
+  --cw-warning-bg: #FFDDB8;
+  --cw-warning-text: #472A00;
+  --cw-danger: #DC2626;
+  --cw-danger-bg: #FFDAD6;
+  --cw-danger-text: #690005;
+
+  /* Persistent Charcoal Sidebar */
+  --cw-sidebar-bg: #111827;
+  --cw-sidebar-text: #F9FAFB;
+  --cw-sidebar-muted: #9CA3AF;
+  --cw-sidebar-hover: #1F2937;
+  --cw-sidebar-border: #1F2937;
+
+  /* Light Mode Canvas (Stitch Default) */
+  --cw-surface: #F5F7FB;
+  --cw-card: #FFFFFF;
+  --cw-subtle: #F1F5F9;
+  --cw-text: #111827;
+  --cw-muted: #5B6B82;
+  --cw-border: #E5E7EB;
+  --cw-border-strong: #CBD5E1;
+  --cw-shadow: 0 1px 3px rgba(17, 24, 39, 0.04), 0 1px 2px rgba(17, 24, 39, 0.02);
+  --cw-badge-tag-bg: #DBE1FF;
+  --cw-badge-tag-text: #2563EB;
 }
 
-body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  background-color: var(--bg-dark);
-  color: var(--text-primary);
+/* Dark Mode Overrides when body.cw-dark is active */
+.cw-dark-theme {
+  --cw-surface: #0B1120;
+  --cw-card: #111827;
+  --cw-subtle: #1E293B;
+  --cw-text: #F8FAFC;
+  --cw-muted: #94A3B8;
+  --cw-border: #1F2937;
+  --cw-border-strong: #334155;
+  --cw-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
+  --cw-badge-tag-bg: rgba(37, 99, 235, 0.2);
+  --cw-badge-tag-text: #60A5FA;
+  --cw-success-bg: rgba(22, 163, 74, 0.18);
+  --cw-success-text: #4ADE80;
+  --cw-warning-bg: rgba(245, 158, 11, 0.18);
+  --cw-warning-text: #FBBF24;
+  --cw-danger-bg: rgba(220, 38, 38, 0.18);
+  --cw-danger-text: #F87171;
 }
 
-/* Custom Card Container */
+/* App Canvas */
+html, body, .stApp {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+  background-color: var(--cw-surface) !important;
+  color: var(--cw-text) !important;
+}
+
+.block-container {
+  padding-top: 1.5rem !important;
+  padding-bottom: 2.5rem !important;
+  max-width: 1280px !important;
+}
+
+/* Persistent Charcoal Sidebar (#111827) */
+section[data-testid="stSidebar"] {
+  background-color: var(--cw-sidebar-bg) !important;
+  border-right: 1px solid var(--cw-sidebar-border) !important;
+}
+
+section[data-testid="stSidebar"] * {
+  color: var(--cw-sidebar-text);
+}
+
+section[data-testid="stSidebar"] .stRadio > label {
+  font-size: 0.7rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  color: var(--cw-sidebar-muted) !important;
+  margin-bottom: 0.35rem !important;
+}
+
+section[data-testid="stSidebar"] div[role="radiogroup"] > label {
+  border-radius: 8px !important;
+  padding: 0.45rem 0.75rem !important;
+  margin-bottom: 0.2rem !important;
+  transition: background-color 150ms ease-out !important;
+}
+
+section[data-testid="stSidebar"] div[role="radiogroup"] > label:hover {
+  background-color: var(--cw-sidebar-hover) !important;
+}
+
+section[data-testid="stSidebar"] div[role="radiogroup"] > label[data-checked="true"],
+section[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) {
+  background-color: var(--cw-primary) !important;
+  color: #FFFFFF !important;
+}
+
+/* Typography & Tabular Numerals */
+.cw-mono {
+  font-family: 'Source Code Pro', monospace !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+/* Analytical Cards */
 .cw-card {
-  background-color: var(--bg-card);
-  border: 1px solid var(--border-color);
+  background-color: var(--cw-card);
+  border: 1px solid var(--cw-border);
   border-radius: 12px;
   padding: 1.25rem 1.5rem;
   margin-bottom: 1rem;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
-  transition: border-color 0.2s ease, transform 0.2s ease;
+  box-shadow: var(--cw-shadow);
+  transition: border-color 150ms ease-out, transform 150ms ease-out;
 }
 
 .cw-card:hover {
-  border-color: var(--border-highlight);
+  border-color: var(--cw-border-strong);
 }
 
 .cw-card-header {
-  font-size: 1.1rem;
+  font-size: 1.05rem;
   font-weight: 600;
-  color: var(--text-primary);
-  margin-bottom: 0.5rem;
+  color: var(--cw-text);
+  margin-bottom: 0.35rem;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -51,83 +143,67 @@ body {
 
 .cw-card-subtitle {
   font-size: 0.85rem;
-  color: var(--text-secondary);
-  margin-bottom: 1rem;
+  color: var(--cw-muted);
+  margin-bottom: 0.85rem;
+  line-height: 1.45;
 }
 
-/* Metric Display */
-.cw-metric-value {
-  font-size: 1.8rem;
-  font-weight: 700;
-  color: var(--text-primary);
-  letter-spacing: -0.02em;
-}
-
-.cw-metric-label {
-  font-size: 0.8rem;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-secondary);
-  margin-top: 0.25rem;
-}
-
-/* Risk Badges */
+/* Risk Badges (Stitch 9999px pills) */
 .cw-badge {
   display: inline-flex;
   align-items: center;
   padding: 0.25rem 0.75rem;
   border-radius: 9999px;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.03em;
   text-transform: uppercase;
 }
 
 .cw-badge-low {
-  background-color: rgba(16, 185, 129, 0.15);
-  color: #34d399;
-  border: 1px solid rgba(16, 185, 129, 0.3);
+  background-color: var(--cw-success-bg);
+  color: var(--cw-success-text);
+  border: 1px solid rgba(22, 163, 74, 0.35);
 }
 
 .cw-badge-medium {
-  background-color: rgba(245, 158, 11, 0.15);
-  color: #fbbf24;
-  border: 1px solid rgba(245, 158, 11, 0.3);
+  background-color: var(--cw-warning-bg);
+  color: var(--cw-warning-text);
+  border: 1px solid rgba(245, 158, 11, 0.35);
 }
 
 .cw-badge-high {
-  background-color: rgba(239, 68, 68, 0.15);
-  color: #f87171;
-  border: 1px solid rgba(239, 68, 68, 0.3);
+  background-color: var(--cw-danger-bg);
+  color: var(--cw-danger-text);
+  border: 1px solid rgba(220, 38, 38, 0.35);
 }
 
-/* Risk Gauge Container */
+/* Risk Gauge */
 .cw-gauge-container {
   width: 100%;
-  margin: 1.5rem 0;
+  margin: 1.25rem 0;
 }
 
 .cw-gauge-bar {
   height: 14px;
   width: 100%;
-  border-radius: 7px;
-  background: linear-gradient(to right, #10b981 0%, #10b981 30%, #f59e0b 30%, #f59e0b 60%, #ef4444 60%, #ef4444 100%);
+  border-radius: 9999px;
+  background: linear-gradient(to right, #16A34A 0%, #16A34A 30%, #F59E0B 30%, #F59E0B 60%, #DC2626 60%, #DC2626 100%);
   position: relative;
-  box-shadow: inset 0 2px 4px rgba(0,0,0,0.5);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.25);
 }
 
 .cw-gauge-marker {
   position: absolute;
   top: -6px;
-  width: 26px;
-  height: 26px;
-  background-color: #ffffff;
-  border: 3px solid #0b0f19;
+  width: 24px;
+  height: 24px;
+  background-color: #FFFFFF;
+  border: 3px solid #111827;
   border-radius: 50%;
   transform: translateX(-50%);
-  box-shadow: 0 0 10px rgba(255,255,255,0.6);
-  transition: left 0.3s ease;
+  box-shadow: 0 2px 6px rgba(17, 24, 39, 0.35);
+  transition: left 250ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .cw-gauge-labels {
@@ -135,63 +211,200 @@ body {
   justify-content: space-between;
   font-size: 0.75rem;
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--cw-muted);
   margin-top: 0.5rem;
 }
 
-/* Form Input Styling Overrides */
-.stTextInput > div > div > input,
-.stNumberInput > div > div > input,
-.stSelectbox > div > div > div {
-  background-color: #111827 !important;
-  border: 1px solid #1f2937 !important;
-  color: #f8fafc !important;
+/* Primary Buttons */
+.stButton > button[kind="primary"],
+.stFormSubmitButton > button[kind="primary"],
+.stFormSubmitButton > button[kind="primaryFormSubmit"],
+button[data-testid="stBaseButton-primary"],
+button[data-testid="stBaseButton-primaryFormSubmit"],
+[data-testid="stDownloadButton"] > button[kind="primary"],
+[data-testid="stDownloadButton"] button[data-testid="stBaseButton-primary"] {
+  background-color: var(--cw-primary) !important;
+  color: #FFFFFF !important;
+  border: none !important;
+  border-radius: 8px !important;
+  font-weight: 600 !important;
+  transition: background-color 150ms ease-out !important;
+}
+
+.stButton > button[kind="primary"] *,
+.stFormSubmitButton > button[kind="primaryFormSubmit"] *,
+button[data-testid="stBaseButton-primary"] *,
+button[data-testid="stBaseButton-primaryFormSubmit"] * {
+  color: #FFFFFF !important;
+}
+
+.stButton > button[kind="primary"]:hover,
+.stFormSubmitButton > button[kind="primary"]:hover,
+.stFormSubmitButton > button[kind="primaryFormSubmit"]:hover,
+button[data-testid="stBaseButton-primary"]:hover,
+button[data-testid="stBaseButton-primaryFormSubmit"]:hover {
+  background-color: var(--cw-primary-hover) !important;
+}
+
+/* Secondary & Download Buttons */
+[data-testid="stMain"] .stButton > button:not([kind="primary"]),
+[data-testid="stMain"] [data-testid="stDownloadButton"] > button:not([kind="primary"]),
+[data-testid="stMain"] button[data-testid="stBaseButton-secondary"] {
+  background-color: var(--cw-card) !important;
+  color: var(--cw-text) !important;
+  border: 1px solid var(--cw-border-strong) !important;
+  border-radius: 8px !important;
+  font-weight: 600 !important;
+  box-shadow: var(--cw-shadow) !important;
+  transition: border-color 150ms ease-out, background-color 150ms ease-out !important;
+}
+
+[data-testid="stMain"] .stButton > button:not([kind="primary"]) *,
+[data-testid="stMain"] [data-testid="stDownloadButton"] > button:not([kind="primary"]) *,
+[data-testid="stMain"] button[data-testid="stBaseButton-secondary"] * {
+  color: var(--cw-text) !important;
+}
+
+[data-testid="stMain"] .stButton > button:not([kind="primary"]):hover,
+[data-testid="stMain"] [data-testid="stDownloadButton"] > button:not([kind="primary"]):hover,
+[data-testid="stMain"] button[data-testid="stBaseButton-secondary"]:hover {
+  background-color: var(--cw-subtle) !important;
+  border-color: var(--cw-primary) !important;
+}
+
+/* File Uploader Dropzone */
+[data-testid="stMain"] [data-testid="stFileUploaderDropzone"] {
+  background-color: var(--cw-card) !important;
+  border: 1.5px dashed var(--cw-border-strong) !important;
+  border-radius: 12px !important;
+  color: var(--cw-text) !important;
+}
+
+[data-testid="stMain"] [data-testid="stFileUploaderDropzone"] *,
+[data-testid="stMain"] [data-testid="stFileUploaderDropzone"] small {
+  color: var(--cw-muted) !important;
+}
+
+[data-testid="stMain"] [data-testid="stFileUploaderDropzone"] button {
+  background-color: var(--cw-subtle) !important;
+  color: var(--cw-text) !important;
+  border: 1px solid var(--cw-border-strong) !important;
+}
+
+/* Selectbox Dropdown Popover Menu */
+[data-baseweb="popover"] [data-baseweb="menu"],
+[data-baseweb="popover"] ul[role="listbox"] {
+  background-color: var(--cw-card) !important;
+  border: 1px solid var(--cw-border-strong) !important;
+  color: var(--cw-text) !important;
+}
+
+[data-baseweb="popover"] li[role="option"] {
+  color: var(--cw-text) !important;
+}
+
+[data-baseweb="popover"] li[role="option"]:hover,
+[data-baseweb="popover"] li[aria-selected="true"] {
+  background-color: var(--cw-subtle) !important;
+}
+
+/* Alerts (st.info / st.success / st.warning / st.error) */
+[data-testid="stMain"] [data-testid="stAlert"] {
+  background-color: var(--cw-card) !important;
+  border: 1px solid var(--cw-border-strong) !important;
+  color: var(--cw-text) !important;
+  border-radius: 10px !important;
+}
+
+[data-testid="stMain"] [data-testid="stAlert"] p,
+[data-testid="stMain"] [data-testid="stAlert"] span,
+[data-testid="stMain"] [data-testid="stAlert"] strong {
+  color: var(--cw-text) !important;
+}
+
+/* Main Area Native Streamlit Text & Widget Labels */
+[data-testid="stMain"] [data-testid="stWidgetLabel"],
+[data-testid="stMain"] [data-testid="stWidgetLabel"] p,
+[data-testid="stMain"] [data-testid="stWidgetLabel"] label,
+[data-testid="stMain"] .stNumberInput label,
+[data-testid="stMain"] .stSelectbox label,
+[data-testid="stMain"] .stSlider label,
+[data-testid="stMain"] .stTextInput label,
+[data-testid="stMain"] .stFileUploader label {
+  color: var(--cw-text) !important;
+  font-weight: 600 !important;
+  font-size: 0.84rem !important;
+}
+
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] h1,
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] h2,
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] h3,
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] h4,
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] h5,
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] h6 {
+  color: var(--cw-text) !important;
+}
+
+[data-testid="stMain"] [data-testid="stCaptionContainer"] {
+  color: var(--cw-muted) !important;
+}
+
+/* Inputs & Selectboxes (BaseWeb Containers) */
+[data-testid="stMain"] [data-baseweb="input"],
+[data-testid="stMain"] [data-baseweb="base-input"],
+[data-testid="stMain"] [data-baseweb="select"] > div {
+  background-color: var(--cw-card) !important;
+  border-color: var(--cw-border-strong) !important;
+  color: var(--cw-text) !important;
   border-radius: 8px !important;
 }
 
-.stTextInput > div > div > input:focus,
-.stNumberInput > div > div > input:focus {
-  border-color: #3b82f6 !important;
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2) !important;
+[data-testid="stMain"] [data-baseweb="input"] input,
+[data-testid="stMain"] [data-baseweb="base-input"] input,
+[data-testid="stMain"] [data-baseweb="select"] span,
+[data-testid="stMain"] [data-baseweb="select"] div {
+  color: var(--cw-text) !important;
 }
 
-/* Pipeline Step Indicator */
-.cw-pipeline {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  padding: 1rem;
-  background-color: #111827;
-  border: 1px solid #1f2937;
-  border-radius: 12px;
-  margin-bottom: 1.5rem;
+[data-testid="stMain"] button[data-testid="stNumberInputStepDown"],
+[data-testid="stMain"] button[data-testid="stNumberInputStepUp"] {
+  background-color: var(--cw-subtle) !important;
+  color: var(--cw-text) !important;
+  border-left: 1px solid var(--cw-border) !important;
 }
 
-.cw-step {
-  display: flex;
-  align-items: center;
+[data-testid="stMain"] [data-baseweb="input"]:focus-within {
+  border-color: var(--cw-primary) !important;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2) !important;
+}
+
+/* Expanders */
+[data-testid="stMain"] [data-testid="stExpander"] {
+  background-color: var(--cw-card) !important;
+  border: 1px solid var(--cw-border) !important;
+  border-radius: 12px !important;
+  color: var(--cw-text) !important;
+}
+
+[data-testid="stMain"] [data-testid="stExpander"] summary,
+[data-testid="stMain"] [data-testid="stExpander"] summary p {
+  color: var(--cw-text) !important;
+  font-weight: 600 !important;
+}
+
+/* Tabs */
+.stTabs [data-baseweb="tab-list"] {
   gap: 0.5rem;
-  font-size: 0.85rem;
+  border-bottom: 1px solid var(--cw-border);
+}
+
+.stTabs [data-baseweb="tab"] {
+  border-radius: 8px 8px 0 0;
   font-weight: 500;
-  color: #e2e8f0;
+  color: var(--cw-muted);
 }
 
-.cw-step-num {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background-color: #2563eb;
-  color: #ffffff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
-.cw-arrow {
-  color: #64748b;
-  font-size: 0.9rem;
+.stTabs [aria-selected="true"] {
+  color: var(--cw-primary) !important;
+  font-weight: 600 !important;
 }

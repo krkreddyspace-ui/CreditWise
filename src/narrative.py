@@ -2,8 +2,8 @@
 CreditWise — Natural Language Plain-English Underwriter Narrative Generator
 ==========================================================================
 Generates structured executive decision summaries, translating statistical
-probabilities, conformal uncertainty intervals, and SHAP local contributions
-into actionable, professional credit underwriting narratives.
+probabilities and SHAP local contributions into actionable, professional
+credit underwriting narratives.
 """
 
 from typing import Dict, Any, List, Optional
@@ -11,29 +11,28 @@ from typing import Dict, Any, List, Optional
 
 FEATURE_HUMAN_NAMES = {
     "RevolvingUtilizationOfUnsecuredLines": "Credit Card & Revolving Line Utilization",
-    "age": "Borrower Age Profile",
+    "age": "Borrower Age",
     "NumberOfTime30-59DaysPastDueNotWorse": "Short-Term Delinquencies (30–59 Days)",
-    "DebtRatio": "Monthly Debt-to-Income Ratio",
+    "DebtRatio": "Debt-to-Income Ratio",
     "MonthlyIncome": "Monthly Gross Income",
     "NumberOfOpenCreditLinesAndLoans": "Active Open Credit Lines & Loans",
     "NumberOfTimes90DaysLate": "Severe Delinquencies (90+ Days Late)",
     "NumberRealEstateLoansOrLines": "Mortgage & Real Estate Credit Lines",
     "NumberOfTime60-89DaysPastDueNotWorse": "Mid-Term Delinquencies (60–89 Days)",
-    "NumberOfDependents": "Number of Household Dependents",
-    "total_past_due": "Cumulative Delinquency History",
-    "past_due_severity": "Delinquency Severity Index",
-    "income_per_dependent": "Household Income per Dependent",
-    "has_past_due": "Prior Delinquency Occurrence",
-    "high_utilization": "High Revolving Utilization Flag",
-    "has_real_estate": "Homeowner / Real Estate Collateral",
-    "debt_to_income_monthly_debt": "Estimated Monthly Debt Burden"
+    "NumberOfDependents": "Household Dependents",
+    "log_revolving_utilization": "Log Revolving Utilization",
+    "log_debt_ratio": "Log Debt Ratio",
+    "log_monthly_income": "Log Monthly Income",
+    "total_past_due": "Total Past-Due Count (All Severities)",
+    "has_past_due": "Prior Delinquency Indicator",
+    "income_per_dependent": "Monthly Income per Dependent",
+    "credit_line_density": "Credit Line Density (Lines / Credit Age)",
 }
 
 
 def generate_executive_narrative(
     applicant_data: Dict[str, Any],
     prediction_result: Dict[str, Any],
-    conformal_result: Optional[Dict[str, Any]] = None,
     shap_contributions: Optional[Dict[str, float]] = None,
     counterfactual_result: Optional[Dict[str, Any]] = None
 ) -> Dict[str, Any]:
@@ -43,7 +42,6 @@ def generate_executive_narrative(
     ----------
     applicant_data : dict of input features
     prediction_result : dict from predict_single
-    conformal_result : dict from calculate_conformal_interval
     shap_contributions : dict of feature name -> shap value
     counterfactual_result : dict from generate_counterfactual_recourse
 
@@ -61,28 +59,20 @@ def generate_executive_narrative(
     prob = prediction_result.get("probability", 0.05)
     prob_pct = prob * 100
     risk_cat = prediction_result.get("risk_category", "Low Risk").upper()
-    
-    # 1. Conformal certainty text
-    certainty_str = ""
-    if conformal_result:
-        lower_p = conformal_result.get("lower_bound_pct", 0.0)
-        upper_p = conformal_result.get("upper_bound_pct", 10.0)
-        conf_lvl = conformal_result.get("confidence_percentage", 95.0)
-        certainty_str = f" Conformal statistical analysis establishes a {conf_lvl:.0f}% confidence interval of [{lower_p:.1f}%, {upper_p:.1f}%]."
 
-    # 2. Executive Headline
+    # 1. Executive Headline (delinquency risk estimate — NOT loan approval/rejection)
     if "LOW" in risk_cat:
-        headline = f"Favorable Credit Risk Profile — {prob_pct:.1f}% Estimated Default Probability"
-        tone_verdict = "The applicant exhibits strong repayment capacity and disciplined credit management characteristics."
-        recommendation = "Standard Processing: Approved for loan decision support subject to standard identity and income documentation verification."
-    elif "MEDIUM" in risk_cat:
-        headline = f"Moderate Credit Risk Profile — {prob_pct:.1f}% Estimated Default Probability"
-        tone_verdict = "The applicant presents balanced financial metrics with specific localized risk flags that warrant manual underwriting review."
-        recommendation = "Conditional / Manual Review: Verify debt obligations, examine recent bank statements, and consider structural mitigants (e.g. collateral or co-signer)."
+        headline = f"Low Estimated Delinquency Risk — {prob_pct:.1f}% Predicted Probability"
+        tone_verdict = "Based on the provided inputs, the model estimates a low probability of serious delinquency within the 2-year observation window."
+        recommendation = "Decision Support: Low estimated delinquency risk under current thresholds. This is a statistical risk estimate, not a loan approval decision."
+    elif "MEDIUM" in risk_cat or "MODERATE" in risk_cat:
+        headline = f"Moderate Estimated Delinquency Risk — {prob_pct:.1f}% Predicted Probability"
+        tone_verdict = "Based on the provided inputs, the model estimates a moderate probability of serious delinquency within the 2-year observation window."
+        recommendation = "Decision Support: Moderate estimated delinquency risk; manual review of income, debt obligations, and credit history is recommended. This is not a lending decision."
     else:
-        headline = f"Elevated Credit Risk Profile — {prob_pct:.1f}% Estimated Default Probability"
-        tone_verdict = "The applicant demonstrates elevated default susceptibility driven by heavy credit burden and/or adverse delinquency indicators."
-        recommendation = "Enhanced Due Diligence: Standard automated loan approval is not supported. Require senior underwriter review or debt restructuring prior to consideration."
+        headline = f"High Estimated Delinquency Risk — {prob_pct:.1f}% Predicted Probability"
+        tone_verdict = "Based on the provided inputs, the model estimates an elevated probability of serious delinquency within the 2-year observation window."
+        recommendation = "Decision Support: High estimated delinquency risk; enhanced human underwriter review is recommended. This is not an automated loan rejection."
 
     # 3. Analyze SHAP Strengths and Drivers
     strengths = []
@@ -131,18 +121,18 @@ def generate_executive_narrative(
         if debt > 0.50:
             risk_drivers.append(f"Debt-to-income ratio of {debt:.2f} reduces monthly discretionary margin.")
 
-    # 4. Synthesize Full Paragraph
+    # 4. Synthesize Full Paragraph (distinguishing model association from causation)
     full_text = (
-        f"{tone_verdict}{certainty_str} "
-        f"The primary stabilizing assets for this profile include: "
-        f"{', '.join([s.replace('<b>', '').replace('</b>', '') for s in strengths]) if strengths else 'consistent baseline financial metrics'}. "
-        f"{'Conversely, the main risk escalation factors identified by the AI framework are: ' + ', '.join([r.replace('<b>', '').replace('</b>', '') for r in risk_drivers]) if risk_drivers else 'No acute risk escalators detected.'}"
+        f"{tone_verdict} "
+        f"Features associated with lower predicted risk for this profile include: "
+        f"{', '.join([s.replace('<b>', '').replace('</b>', '') for s in strengths]) if strengths else 'baseline financial attributes'}. "
+        f"{'Features associated with higher predicted risk include: ' + ', '.join([r.replace('<b>', '').replace('</b>', '') for r in risk_drivers]) if risk_drivers else 'No major upward risk drivers were identified.'} "
+        f"Note: SHAP contributions reflect statistical associations learned by the model, not real-world causation."
     )
 
     return {
         "executive_headline": headline,
         "tone_verdict": tone_verdict,
-        "certainty_summary": certainty_str.strip(),
         "key_strengths": strengths,
         "key_risk_drivers": risk_drivers,
         "underwriting_recommendation": recommendation,

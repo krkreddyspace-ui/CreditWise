@@ -60,6 +60,7 @@ from src.config import (
     CV_FOLDS,
     CV_SCORING,
     BEST_MODEL_FILE,
+    CALIBRATION_SIZE,
     FEATURE_LIST_FILE,
     LGBM_PARAM_GRID,
     LR_PARAM_GRID,
@@ -70,6 +71,9 @@ from src.config import (
     RANDOMIZED_SEARCH_CV,
     RANDOMIZED_SEARCH_ITER,
     RF_PARAM_GRID,
+    SHAP_BACKGROUND_FILE,
+    SHAP_BACKGROUND_SAMPLES,
+    TEST_SIZE,
     XGB_PARAM_GRID,
 )
 from src.data_loader import load_raw_data
@@ -324,13 +328,22 @@ def run_training_pipeline(tune_hyperparams: bool = False) -> None:
     y = df_eng[TARGET_COLUMN]
 
     from sklearn.model_selection import train_test_split
-    X_train, X_test, y_train, y_test = train_test_split(
+    X_train_full, X_test, y_train_full, y_test = train_test_split(
         X, y,
-        test_size=0.20,
+        test_size=TEST_SIZE,
         random_state=RANDOM_SEED,
         stratify=y,
     )
-    logger.info("Train: %d rows | Test: %d rows", len(X_train), len(X_test))
+    X_train, X_cal, y_train, y_cal = train_test_split(
+        X_train_full, y_train_full,
+        test_size=CALIBRATION_SIZE,
+        random_state=RANDOM_SEED,
+        stratify=y_train_full,
+    )
+    logger.info(
+        "Split — Train: %d rows | Calibration: %d rows | Test (isolated): %d rows",
+        len(X_train), len(X_cal), len(X_test),
+    )
 
     # 4. Preprocessing — fit on train only
     # Use scaling so Logistic Regression works; tree models are unaffected
@@ -388,19 +401,37 @@ def run_training_pipeline(tune_hyperparams: bool = False) -> None:
     plot_pr_curves(results_for_plots, y_test)
 
     # 8. Select best model by ROC-AUC
-    best_name = max(all_metrics, key=lambda m: m["roc_auc"])["model"]
+    best_metrics = max(all_metrics, key=lambda m: m["roc_auc"])
+    best_name = best_metrics["model"]
     best_model = models[best_name]
     logger.info("Best model selected: %s (ROC-AUC = %.4f)",
-                best_name,
-                next(m["roc_auc"] for m in all_metrics if m["model"] == best_name))
+                best_name, best_metrics["roc_auc"])
+
+    # Save SHAP background sample from training data
+    MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(RANDOM_SEED)
+    bg_n = min(SHAP_BACKGROUND_SAMPLES, len(X_train_tf))
+    bg_idx = rng.choice(len(X_train_tf), size=bg_n, replace=False)
+    joblib.dump(X_train_tf[bg_idx], SHAP_BACKGROUND_FILE)
+    logger.info("SHAP background sample (%d rows) saved: %s", bg_n, SHAP_BACKGROUND_FILE)
 
     # 9. Save
     metadata = {
         "all_metrics": all_metrics,
+        "roc_auc": best_metrics["roc_auc"],
+        "pr_auc": best_metrics["pr_auc"],
+        "log_loss": best_metrics["log_loss"],
+        "brier_score": best_metrics["brier_score"],
+        "dataset_size": len(df),
+        "train_set_size": len(X_train),
+        "cal_set_size": len(X_cal),
+        "test_set_size": len(X_test),
+        "n_features": len(feature_names),
         "tuned_params": tuned_params,
         "hyperparams_tuned": tune_hyperparams,
         "random_seed": RANDOM_SEED,
-        "test_size": 0.20,
+        "test_size": TEST_SIZE,
+        "calibration_size": CALIBRATION_SIZE,
         "cv_folds": CV_FOLDS,
         "cv_scoring": CV_SCORING,
     }

@@ -38,6 +38,7 @@ from sklearn.metrics import (
     brier_score_loss,
     confusion_matrix,
     f1_score,
+    log_loss,
     precision_recall_curve,
     precision_score,
     recall_score,
@@ -94,6 +95,7 @@ def compute_metrics(
         "f1": round(f1_score(y_true, y_pred, zero_division=0), 4),
         "roc_auc": round(roc_auc_score(y_true, y_prob), 4),
         "pr_auc": round(average_precision_score(y_true, y_prob), 4),
+        "log_loss": round(log_loss(y_true, y_prob), 4),
         "brier_score": round(brier_score_loss(y_true, y_prob), 4),
     }
 
@@ -134,7 +136,7 @@ def build_comparison_table(all_metrics: List[Dict]) -> pd.DataFrame:
     """
     display_cols = [
         "model", "accuracy", "precision", "recall",
-        "f1", "roc_auc", "pr_auc", "brier_score",
+        "f1", "roc_auc", "pr_auc", "log_loss", "brier_score",
     ]
     df = pd.DataFrame(all_metrics)[display_cols].sort_values("roc_auc", ascending=False)
     df = df.rename(columns={
@@ -145,6 +147,7 @@ def build_comparison_table(all_metrics: List[Dict]) -> pd.DataFrame:
         "f1": "F1",
         "roc_auc": "ROC-AUC",
         "pr_auc": "PR-AUC",
+        "log_loss": "Log Loss",
         "brier_score": "Brier Score",
     })
     return df.reset_index(drop=True)

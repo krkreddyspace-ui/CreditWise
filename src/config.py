@@ -40,6 +40,8 @@ CALIBRATED_MODEL_FILE = MODELS_DIR / "calibrated_model.joblib"
 FEATURE_LIST_FILE = MODELS_DIR / "feature_list.json"
 MODEL_METADATA_FILE = MODELS_DIR / "model_metadata.json"
 RISK_THRESHOLDS_FILE = MODELS_DIR / "risk_thresholds.json"
+CALIBRATION_RESULTS_FILE = MODELS_DIR / "calibration_results.json"
+FAIRNESS_SUMMARY_FILE = RESULTS_DIR / "fairness_summary.json"
 MODEL_COMPARISON_FILE = RESULTS_DIR / "model_comparison.csv"
 SHAP_BACKGROUND_FILE = MODELS_DIR / "shap_background.joblib"
 
@@ -72,6 +74,7 @@ EXPECTED_FEATURE_COLUMNS = [
 # Train / test split
 # ---------------------------------------------------------------------------
 TEST_SIZE = 0.20          # 80 / 20 split
+CALIBRATION_SIZE = 0.20   # 20% of training split held out for probability calibration
 STRATIFY_SPLIT = True     # stratify on target
 
 # ---------------------------------------------------------------------------

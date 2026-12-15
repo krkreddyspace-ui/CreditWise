@@ -195,6 +195,7 @@ def get_feature_names(include_engineered: bool = False) -> list:
     list of str
     """
     names = list(EXPECTED_FEATURE_COLUMNS)
-    # Engineered features are appended by feature_engineering.get_all_features()
-    # at pipeline-build time — this stub keeps the interface consistent.
+    if include_engineered:
+        from src.feature_engineering import ENGINEERED_FEATURE_NAMES
+        names.extend(ENGINEERED_FEATURE_NAMES)
     return names
