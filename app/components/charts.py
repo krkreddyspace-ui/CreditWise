@@ -11,21 +11,47 @@ import plotly.graph_objects as go
 import streamlit as st
 
 DARK_LAYOUT = dict(
+    template="plotly_dark",
     paper_bgcolor="rgba(0,0,0,0)",
     plot_bgcolor="#111827",
-    font=dict(family="Inter, sans-serif", color="#e2e8f0"),
+    font=dict(family="Inter, sans-serif", color="#E2E8F0"),
+    title_font=dict(family="Inter, sans-serif", color="#F8FAFC"),
+    legend=dict(font=dict(family="Inter, sans-serif", color="#E2E8F0")),
     margin=dict(l=40, r=40, t=40, b=40),
-    xaxis=dict(gridcolor="#1f2937", zerolinecolor="#374151"),
-    yaxis=dict(gridcolor="#1f2937", zerolinecolor="#374151"),
+    xaxis=dict(
+        gridcolor="#1F2937",
+        zerolinecolor="#374151",
+        tickfont=dict(color="#E2E8F0"),
+        title_font=dict(color="#E2E8F0"),
+    ),
+    yaxis=dict(
+        gridcolor="#1F2937",
+        zerolinecolor="#374151",
+        tickfont=dict(color="#E2E8F0"),
+        title_font=dict(color="#E2E8F0"),
+    ),
 )
 
 LIGHT_LAYOUT = dict(
+    template="plotly_white",
     paper_bgcolor="rgba(0,0,0,0)",
     plot_bgcolor="#FFFFFF",
     font=dict(family="Inter, sans-serif", color="#111827"),
+    title_font=dict(family="Inter, sans-serif", color="#111827"),
+    legend=dict(font=dict(family="Inter, sans-serif", color="#111827")),
     margin=dict(l=40, r=40, t=40, b=40),
-    xaxis=dict(gridcolor="#E5E7EB", zerolinecolor="#CBD5E1"),
-    yaxis=dict(gridcolor="#E5E7EB", zerolinecolor="#CBD5E1"),
+    xaxis=dict(
+        gridcolor="#E5E7EB",
+        zerolinecolor="#CBD5E1",
+        tickfont=dict(color="#111827"),
+        title_font=dict(color="#111827"),
+    ),
+    yaxis=dict(
+        gridcolor="#E5E7EB",
+        zerolinecolor="#CBD5E1",
+        tickfont=dict(color="#111827"),
+        title_font=dict(color="#111827"),
+    ),
 )
 
 

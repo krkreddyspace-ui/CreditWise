@@ -424,4 +424,6 @@ def run_scorecard_and_monotonic_analysis() -> None:
 
 
 if __name__ == "__main__":
-    run_scorecard_and_monotonic_analysis()
+    from src.scorecard import run_scorecard_and_monotonic_analysis as _run
+
+    _run()

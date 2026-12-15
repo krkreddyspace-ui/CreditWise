@@ -41,8 +41,10 @@
   --cw-badge-tag-text: #2563EB;
 }
 
-/* Dark Mode Overrides when body.cw-dark is active */
-.cw-dark-theme {
+/* Dark Mode Overrides when .cw-dark-theme is active (including body portals like popovers) */
+.cw-dark-theme,
+html:has(.cw-dark-theme),
+body:has(.cw-dark-theme) {
   --cw-surface: #0B1120;
   --cw-card: #111827;
   --cw-subtle: #1E293B;
@@ -291,21 +293,39 @@ button[data-testid="stBaseButton-primaryFormSubmit"]:hover {
   border: 1px solid var(--cw-border-strong) !important;
 }
 
-/* Selectbox Dropdown Popover Menu */
+/* Selectbox Dropdown Popover Menu (BaseWeb Portal) */
+[data-baseweb="popover"],
+[data-baseweb="popover"] > div,
 [data-baseweb="popover"] [data-baseweb="menu"],
 [data-baseweb="popover"] ul[role="listbox"] {
   background-color: var(--cw-card) !important;
-  border: 1px solid var(--cw-border-strong) !important;
+  border-color: var(--cw-border-strong) !important;
   color: var(--cw-text) !important;
 }
 
+[data-baseweb="popover"] ul[role="listbox"] {
+  border: 1px solid var(--cw-border-strong) !important;
+  border-radius: 8px !important;
+}
+
 [data-baseweb="popover"] li[role="option"] {
+  background-color: var(--cw-card) !important;
+  color: var(--cw-text) !important;
+}
+
+[data-baseweb="popover"] li[role="option"] * {
   color: var(--cw-text) !important;
 }
 
 [data-baseweb="popover"] li[role="option"]:hover,
-[data-baseweb="popover"] li[aria-selected="true"] {
+[data-baseweb="popover"] li[role="option"][aria-selected="true"] {
   background-color: var(--cw-subtle) !important;
+  color: var(--cw-text) !important;
+}
+
+[data-testid="stMain"] [data-baseweb="select"] svg {
+  fill: var(--cw-text) !important;
+  color: var(--cw-text) !important;
 }
 
 /* Alerts (st.info / st.success / st.warning / st.error) */
@@ -345,8 +365,44 @@ button[data-testid="stBaseButton-primaryFormSubmit"]:hover {
   color: var(--cw-text) !important;
 }
 
-[data-testid="stMain"] [data-testid="stCaptionContainer"] {
+[data-testid="stMain"] [data-testid="stCaptionContainer"],
+[data-testid="stMain"] [data-testid="stCaptionContainer"] * {
   color: var(--cw-muted) !important;
+}
+
+/* Native st.metric, st.radio, st.checkbox, st.toggle, and inline code */
+[data-testid="stMain"] [data-testid="stMetric"] {
+  background-color: var(--cw-card) !important;
+  border: 1px solid var(--cw-border) !important;
+  border-radius: 12px !important;
+  padding: 0.9rem 1.1rem !important;
+  box-shadow: var(--cw-shadow) !important;
+}
+
+[data-testid="stMain"] [data-testid="stMetricLabel"],
+[data-testid="stMain"] [data-testid="stMetricLabel"] * {
+  color: var(--cw-muted) !important;
+}
+
+[data-testid="stMain"] [data-testid="stMetricValue"],
+[data-testid="stMain"] [data-testid="stMetricValue"] * {
+  color: var(--cw-text) !important;
+}
+
+[data-testid="stMain"] div[role="radiogroup"] label,
+[data-testid="stMain"] div[role="radiogroup"] label p,
+[data-testid="stMain"] div[role="radiogroup"] label span,
+[data-testid="stMain"] .stCheckbox label,
+[data-testid="stMain"] .stCheckbox label *,
+[data-testid="stMain"] .stToggle label,
+[data-testid="stMain"] .stToggle label * {
+  color: var(--cw-text) !important;
+}
+
+[data-testid="stMain"] code {
+  background-color: var(--cw-subtle) !important;
+  color: var(--cw-text) !important;
+  border: 1px solid var(--cw-border) !important;
 }
 
 /* Inputs & Selectboxes (BaseWeb Containers) */
@@ -379,7 +435,8 @@ button[data-testid="stBaseButton-primaryFormSubmit"]:hover {
 }
 
 /* Expanders */
-[data-testid="stMain"] [data-testid="stExpander"] {
+[data-testid="stMain"] [data-testid="stExpander"],
+[data-testid="stMain"] [data-testid="stExpander"] details {
   background-color: var(--cw-card) !important;
   border: 1px solid var(--cw-border) !important;
   border-radius: 12px !important;
@@ -387,9 +444,22 @@ button[data-testid="stBaseButton-primaryFormSubmit"]:hover {
 }
 
 [data-testid="stMain"] [data-testid="stExpander"] summary,
-[data-testid="stMain"] [data-testid="stExpander"] summary p {
+[data-testid="stMain"] [data-testid="stExpander"] summary:hover,
+[data-testid="stMain"] [data-testid="stExpander"] summary:focus,
+[data-testid="stMain"] [data-testid="stExpander"] details[open] > summary {
+  background-color: var(--cw-card) !important;
+  color: var(--cw-text) !important;
+}
+
+[data-testid="stMain"] [data-testid="stExpander"] summary p,
+[data-testid="stMain"] [data-testid="stExpander"] summary span {
   color: var(--cw-text) !important;
   font-weight: 600 !important;
+}
+
+[data-testid="stMain"] [data-testid="stExpander"] summary svg {
+  fill: var(--cw-text) !important;
+  color: var(--cw-text) !important;
 }
 
 /* Tabs */

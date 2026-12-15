@@ -169,13 +169,17 @@ def get_cached_csv(path_str: str):
 
 
 @st.cache_resource
+def _load_scorecard_by_mtime(path_str: str, mtime: float):
+    """Loads the fitted WoE CreditScorecard keyed by file mtime."""
+    return joblib.load(path_str)
+
+
 def get_cached_scorecard():
-    """Loads the fitted WoE CreditScorecard if available."""
+    """Loads the fitted WoE CreditScorecard if available (never caches None)."""
     p = Path(SCORECARD_FILE)
     if p.exists():
         try:
-            import joblib
-            return joblib.load(p)
+            return _load_scorecard_by_mtime(str(p), p.stat().st_mtime)
         except Exception as e:
             logger.warning("Failed to load scorecard: %s", e)
     return None
@@ -250,7 +254,7 @@ if selected_page == "📊 Overview":
                 unsafe_allow_html=True
             )
             fig_bar = create_model_comparison_bar_chart(df_results, "ROC-AUC")
-            st.plotly_chart(fig_bar, use_container_width=True)
+            st.plotly_chart(fig_bar, use_container_width=True, theme=None)
             st.markdown("</div>", unsafe_allow_html=True)
 
         with col_right:
@@ -730,7 +734,7 @@ elif selected_page == "📁 Portfolio Batch Studio":
                     title="Portfolio Risk Tier Distribution"
                 )
                 fig_pie.update_layout(**get_plotly_layout(), height=320)
-                st.plotly_chart(fig_pie, use_container_width=True)
+                st.plotly_chart(fig_pie, use_container_width=True, theme=None)
 
             with col_hist:
                 fig_hist = px.histogram(
@@ -741,7 +745,7 @@ elif selected_page == "📁 Portfolio Batch Studio":
                     title="Estimated Default Probability Distribution (%)"
                 )
                 fig_hist.update_layout(**get_plotly_layout(), height=320, xaxis_title="Default Risk (%)", yaxis_title="Number of Loans")
-                st.plotly_chart(fig_hist, use_container_width=True)
+                st.plotly_chart(fig_hist, use_container_width=True, theme=None)
 
             # Interactive Filtered Grid
             st.markdown(
@@ -812,7 +816,7 @@ elif selected_page == "⚡ Model Intelligence":
                 available_metrics = [c for c in ["ROC-AUC", "PR-AUC", "Recall", "F1", "Log Loss", "Brier Score"] if c in df_results.columns]
                 metric_choice = st.selectbox("Select Metric to Compare", available_metrics)
                 fig_bar = create_model_comparison_bar_chart(df_results, metric_choice)
-                st.plotly_chart(fig_bar, use_container_width=True)
+                st.plotly_chart(fig_bar, use_container_width=True, theme=None)
 
             with col_cm:
                 all_m = metadata.get("all_metrics", [])
@@ -823,7 +827,7 @@ elif selected_page == "⚡ Model Intelligence":
                     chosen_m = next(m for m in all_m if m["model"] == cm_model_choice)
                     cm_data = np.array([[chosen_m["tn"], chosen_m["fp"]], [chosen_m["fn"], chosen_m["tp"]]])
                     fig_cm = create_confusion_matrix_heatmap(cm_data, cm_model_choice)
-                    st.plotly_chart(fig_cm, use_container_width=True)
+                    st.plotly_chart(fig_cm, use_container_width=True, theme=None)
             with st.expander("📖 Understanding Model Evaluation Metrics (Why Accuracy Alone Is Not Enough)"):
                 st.markdown(
                     "- **ROC-AUC**: Ability to rank higher-risk applicants above lower-risk applicants across all thresholds.\n"
@@ -1006,7 +1010,7 @@ elif selected_page in ["🔍 Explainability & SHAP", "🔍 Explainability & Reco
         shap_global_data = get_cached_csv(str(REPO_ROOT / RESULTS_DIR / "shap_importance.csv"))
         if shap_global_data is not None and not shap_global_data.empty:
             fig_shap = create_shap_summary_bar_chart(shap_global_data.head(12))
-            st.plotly_chart(fig_shap, use_container_width=True)
+            st.plotly_chart(fig_shap, use_container_width=True, theme=None)
             st.caption(
                 "Global SHAP importance (mean |SHAP|) shows which features generally drive model predictions across "
                 "the evaluated population. It does NOT explain any single individual applicant's prediction — "
