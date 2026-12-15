@@ -1,13 +1,12 @@
 """
-CreditWise — Natural Language Plain-English Underwriter Narrative Generator
-==========================================================================
-Generates structured executive decision summaries, translating statistical
-probabilities and SHAP local contributions into actionable, professional
-credit underwriting narratives.
+CreditWise — SHAP-Grounded Template Narrative Generator
+========================================================
+Generates deterministic, SHAP-grounded template narratives translating
+statistical probabilities and local SHAP feature attributions into
+consistent credit decision-support summaries (no LLM used).
 """
 
-from typing import Dict, Any, List, Optional
-
+from typing import Any
 
 FEATURE_HUMAN_NAMES = {
     "RevolvingUtilizationOfUnsecuredLines": "Credit Card & Revolving Line Utilization",
@@ -31,12 +30,12 @@ FEATURE_HUMAN_NAMES = {
 
 
 def generate_executive_narrative(
-    applicant_data: Dict[str, Any],
-    prediction_result: Dict[str, Any],
-    shap_contributions: Optional[Dict[str, float]] = None,
-    counterfactual_result: Optional[Dict[str, Any]] = None
-) -> Dict[str, Any]:
-    """Generates a comprehensive underwriter executive narrative report.
+    applicant_data: dict[str, Any],
+    prediction_result: dict[str, Any],
+    shap_contributions: dict[str, float] | None = None,
+    counterfactual_result: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """Generate a deterministic SHAP-grounded template narrative report.
 
     Parameters
     ----------

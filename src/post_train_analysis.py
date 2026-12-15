@@ -13,19 +13,29 @@ Usage:
 import json
 import logging
 import warnings
-from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
 from src.config import (
-    BEST_MODEL_FILE, CALIBRATED_MODEL_FILE, CALIBRATION_RESULTS_FILE,
-    CALIBRATION_SIZE, FAIRNESS_SUMMARY_FILE,
-    FEATURE_LIST_FILE, FIGURES_DIR, MODEL_METADATA_FILE,
-    PREPROCESSING_PIPELINE_FILE, RANDOM_SEED, RESULTS_DIR, TARGET_COLUMN, TEST_SIZE,
+    BEST_MODEL_FILE,
+    CALIBRATED_MODEL_FILE,
+    CALIBRATION_COMPARISON_CSV,
+    CALIBRATION_RESULTS_FILE,
+    CALIBRATION_SIZE,
+    CONFORMAL_QUANTILES_FILE,
+    FAIRNESS_SUMMARY_FILE,
+    MODEL_METADATA_FILE,
+    MODELS_DIR,
+    PREPROCESSING_PIPELINE_FILE,
+    RANDOM_SEED,
+    RESULTS_DIR,
+    RISK_THRESHOLDS,
+    TARGET_COLUMN,
+    TEST_SIZE,
 )
 
 warnings.filterwarnings("ignore")
@@ -38,12 +48,27 @@ def run_post_train_analysis() -> None:
     from sklearn.model_selection import train_test_split
 
     from src.calibration import compare_calibration_methods, save_calibrated_model
-    from src.data_loader import clean_raw_data, load_raw_data
-    from src.explainability import (
-        build_explainer, compute_shap_values,
-        global_feature_importance, plot_shap_bar_importance, plot_shap_summary,
+    from src.conformal import (
+        calibrate_conformal_quantiles,
+        evaluate_conformal_coverage,
+        save_conformal_quantiles,
     )
-    from src.fairness import compute_fairness_summary, run_fairness_analysis
+    from src.data_loader import clean_raw_data, load_raw_data
+    from src.decision import compare_thresholds_on_test, optimize_decision_thresholds
+    from src.explainability import (
+        build_explainer,
+        compute_shap_values,
+        global_feature_importance,
+        plot_shap_bar_importance,
+        plot_shap_summary,
+    )
+    from src.fairness import (
+        compute_fairness_summary,
+        create_age_groups,
+        run_age_ablation,
+        run_fairlearn_mitigation,
+        run_fairness_analysis,
+    )
     from src.feature_engineering import engineer_features, get_all_feature_names
 
     # -----------------------------------------------------------------------
@@ -81,29 +106,83 @@ def run_post_train_analysis() -> None:
     )
 
     # -----------------------------------------------------------------------
-    # 2. Probability Calibration (fit on X_cal, evaluate on isolated X_test)
+    # 2. Apples-to-Apples Probability Calibration (fit on X_cal, eval on X_test)
     # -----------------------------------------------------------------------
-    logger.info("Comparing Platt scaling (sigmoid) vs Isotonic Regression on calibration split …")
+    all_models_path = MODELS_DIR / "all_models.joblib"
+    all_models = joblib.load(all_models_path) if all_models_path.exists() else {model_name: model}
+
+    logger.info("Comparing Platt scaling (sigmoid) vs Isotonic Regression across all models on calibration split …")
+    cal_rows = []
+    final_model = model
+    cal_results = {}
+
+    for m_name, m_est in all_models.items():
+        m_final, m_res = compare_calibration_methods(
+            m_est, X_cal_tf, y_cal.values, X_test_tf, y_test.values, model_name=m_name
+        )
+        cal_rows.append({
+            "Model": m_name,
+            "Selected_Method": m_res["best_method"],
+            "Brier_Raw": m_res["brier_raw"],
+            "Brier_Platt": m_res["brier_sigmoid"],
+            "Brier_Isotonic": m_res["brier_isotonic"],
+            "LogLoss_Raw": m_res["log_loss_raw"],
+            "LogLoss_Platt": m_res["log_loss_sigmoid"],
+            "LogLoss_Isotonic": m_res["log_loss_isotonic"],
+            "Calibration_Applied": m_res["calibration_applied"],
+        })
+        if m_name == model_name:
+            final_model = m_final
+            cal_results = m_res
+
+    # Re-render calibration_comparison.png specifically for the champion model
     final_model, cal_results = compare_calibration_methods(
         model, X_cal_tf, y_cal.values, X_test_tf, y_test.values, model_name=model_name
     )
     cal_results["cal_sample_size"] = len(X_cal)
     cal_results["test_sample_size"] = len(X_test)
 
+    df_cal_comp = pd.DataFrame(cal_rows)
+    CALIBRATION_COMPARISON_CSV.parent.mkdir(parents=True, exist_ok=True)
+    df_cal_comp.to_csv(CALIBRATION_COMPARISON_CSV, index=False)
+    logger.info("Apples-to-apples calibration comparison saved: %s\n%s",
+                CALIBRATION_COMPARISON_CSV, df_cal_comp.to_string(index=False))
+
     if cal_results["calibration_applied"]:
         save_calibrated_model(final_model)
         logger.info("Calibrated model saved (%s, Brier improved by %.4f).",
                     cal_results["best_method"], cal_results["improvement"])
     else:
+        if CALIBRATED_MODEL_FILE.exists():
+            CALIBRATED_MODEL_FILE.unlink()
         logger.info("Calibration did not improve Brier score — raw model probabilities retained.")
 
     CALIBRATION_RESULTS_FILE.parent.mkdir(parents=True, exist_ok=True)
     with open(CALIBRATION_RESULTS_FILE, "w") as f:
         json.dump(cal_results, f, indent=2, default=str)
 
-    # Use final model (calibrated if applied, else raw) for downstream fairness
+    # -----------------------------------------------------------------------
+    # 3. Cost-Based Decision Thresholds & Split-Conformal (on X_cal, eval on X_test)
+    # -----------------------------------------------------------------------
+    y_prob_cal = final_model.predict_proba(X_cal_tf)[:, 1]
+    opt_ta, opt_td, _ = optimize_decision_thresholds(y_cal.values, y_prob_cal)
     y_prob_test = final_model.predict_proba(X_test_tf)[:, 1]
-    y_pred_test = (y_prob_test >= 0.5).astype(int)
+    compare_thresholds_on_test(y_test.values, y_prob_test, opt_ta, opt_td)
+
+    conf_quantiles = calibrate_conformal_quantiles(y_cal.values, y_prob_cal, confidence_levels=(0.90, 0.95))
+    conf_coverage = evaluate_conformal_coverage(y_test.values, y_prob_test, conf_quantiles)
+    save_conformal_quantiles(
+        conf_quantiles,
+        conf_coverage,
+        CONFORMAL_QUANTILES_FILE,
+        cal_sample_size=len(X_cal),
+        test_sample_size=len(X_test),
+    )
+    logger.info("Split-conformal quantiles: %s | Test coverage: %s", conf_quantiles, conf_coverage)
+
+    # Use ONE consistent decision threshold across all fairness metrics
+    consistent_thresh = float(RISK_THRESHOLDS["low_max"])
+    y_pred_test = (y_prob_test >= consistent_thresh).astype(int)
 
     # -----------------------------------------------------------------------
     # 4. SHAP Global Explainability
@@ -127,12 +206,12 @@ def run_post_train_analysis() -> None:
     plot_shap_summary(shap_values, X_shap, feature_names, model_name=model_name)
 
     # -----------------------------------------------------------------------
-    # 5. Fairness Analysis
+    # 5. Fairness Analysis, Age Ablation & Fairlearn Mitigation
     # -----------------------------------------------------------------------
-    logger.info("Running fairness analysis …")
+    logger.info("Running fairness analysis (threshold=%.2f) …", consistent_thresh)
     X_test_raw = X_test.reset_index(drop=True)
     fairness = run_fairness_analysis(
-        X_test_raw, y_test.values, y_pred_test, y_prob_test
+        X_test_raw, y_test.values, y_pred_test, y_prob_test, threshold=consistent_thresh
     )
     fairness_summary = {}
     for attr, df_f in fairness.items():
@@ -144,6 +223,20 @@ def run_post_train_analysis() -> None:
 
     with open(FAIRNESS_SUMMARY_FILE, "w") as f:
         json.dump(fairness_summary, f, indent=2)
+
+    logger.info("Running age ablation (with vs without age & credit_line_density) …")
+    run_age_ablation(
+        X_train, y_train.values, X_test, y_test.values,
+        final_model, pipeline, feature_names, threshold=consistent_thresh,
+    )
+
+    logger.info("Running Fairlearn ThresholdOptimizer mitigation (fit on X_cal, eval on X_test) …")
+    age_cal = create_age_groups(X_cal["age"].reset_index(drop=True))
+    age_test = create_age_groups(X_test_raw["age"])
+    run_fairlearn_mitigation(
+        final_model, X_cal_tf, y_cal.values, age_cal,
+        X_test_tf, y_test.values, age_test, threshold=consistent_thresh,
+    )
 
     logger.info("Post-training analysis complete.")
 

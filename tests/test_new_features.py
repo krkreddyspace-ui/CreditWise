@@ -8,16 +8,13 @@ Unit and integration tests for:
 - FastAPI Endpoints for Recourse, Narrative, Model Info/Performance, and PDF Dossier
 """
 
-import io
-import pytest
-import numpy as np
 from fastapi.testclient import TestClient
 
+from src.api import app
 from src.counterfactual import generate_counterfactual_recourse
 from src.narrative import generate_executive_narrative
 from src.pdf_generator import generate_credit_dossier_pdf
 from src.predict import load_artefacts
-from src.api import app
 
 client = TestClient(app)
 
@@ -198,18 +195,46 @@ def test_api_pdf_dossier_endpoint():
     assert resp.content.startswith(b"%PDF")
 
 
-def test_no_conformal_module_or_artifact_required():
-    from pathlib import Path
-    import sys
-    assert not (Path("src") / "conformal.py").exists()
-    assert not (Path("models") / "conformal_quantiles.json").exists()
-    assert "src.conformal" not in sys.modules
-    resp_conf = client.post("/conformal", json={})
-    assert resp_conf.status_code == 404
+def test_api_conformal_endpoint():
+    payload = {
+        "RevolvingUtilizationOfUnsecuredLines": 0.25,
+        "age": 40,
+        "NumberOfTime30-59DaysPastDueNotWorse": 0,
+        "DebtRatio": 0.30,
+        "MonthlyIncome": 6000.0,
+        "NumberOfOpenCreditLinesAndLoans": 8,
+        "NumberOfTimes90DaysLate": 0,
+        "NumberRealEstateLoansOrLines": 1,
+        "NumberOfTime60-89DaysPastDueNotWorse": 0,
+        "NumberOfDependents": 1,
+    }
+    resp = client.post("/conformal", json=payload)
+    assert resp.status_code == 200
+    data = resp.json()
+    assert 0.0 <= data["lower_bound"] <= data["point_probability"] <= data["upper_bound"] <= 1.0
+    assert data["confidence_percentage"] == 95.0
+
+
+def test_conformal_empirical_coverage_nominal():
+    import numpy as np
+
+    from src.conformal import calibrate_conformal_quantiles, evaluate_conformal_coverage
+
+    rng = np.random.default_rng(42)
+    y_cal = rng.integers(0, 2, size=800)
+    p_cal = np.clip(y_cal * 0.6 + rng.uniform(0.0, 0.4, size=800), 0.0, 1.0)
+    y_test = rng.integers(0, 2, size=800)
+    p_test = np.clip(y_test * 0.6 + rng.uniform(0.0, 0.4, size=800), 0.0, 1.0)
+
+    q = calibrate_conformal_quantiles(y_cal, p_cal, confidence_levels=(0.90, 0.95))
+    cov = evaluate_conformal_coverage(y_test, p_test, q)
+    assert abs(cov["90"]["empirical_coverage"] - 0.90) <= 0.05
+    assert abs(cov["95"]["empirical_coverage"] - 0.95) <= 0.05
 
 
 def test_fairness_summary_metrics():
     import pandas as pd
+
     from src.fairness import compute_fairness_summary
 
     df_g = pd.DataFrame([
@@ -223,6 +248,7 @@ def test_fairness_summary_metrics():
 
 def test_batch_prediction_with_missing_values():
     import pandas as pd
+
     from src.predict import predict_batch
 
     df = pd.DataFrame([
@@ -256,7 +282,72 @@ def test_api_model_info_and_performance():
     perf = resp_perf.json()
     assert len(perf["models"]) == 4
     assert "calibration" in perf
-    assert "conformal" not in perf
+    assert "conformal" in perf
+
+
+def test_api_version_endpoint():
+    resp = client.get("/version")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "model_name" in data
+    assert "git_sha" in data
+    assert "training_date" in data
+
+
+def test_api_key_auth_and_rate_limit(monkeypatch):
+    from src import api as api_mod
+
+    api_mod._rate_limit_buckets.clear()
+    monkeypatch.setenv("CREDITWISE_API_KEY", "secret-test-key")
+    payload = {
+        "RevolvingUtilizationOfUnsecuredLines": 0.25,
+        "age": 40,
+        "NumberOfTime30-59DaysPastDueNotWorse": 0,
+        "DebtRatio": 0.30,
+        "MonthlyIncome": 6000.0,
+        "NumberOfOpenCreditLinesAndLoans": 8,
+        "NumberOfTimes90DaysLate": 0,
+        "NumberRealEstateLoansOrLines": 1,
+        "NumberOfTime60-89DaysPastDueNotWorse": 0,
+        "NumberOfDependents": 1,
+    }
+    resp_unauth = client.post("/predict", json=payload)
+    assert resp_unauth.status_code == 401
+
+    resp_ok = client.post("/predict", json=payload, headers={"X-API-Key": "secret-test-key"})
+    assert resp_ok.status_code == 200
+
+    monkeypatch.delenv("CREDITWISE_API_KEY", raising=False)
+    monkeypatch.setenv("CREDITWISE_RATE_LIMIT_PER_MIN", "2")
+    api_mod._rate_limit_buckets.clear()
+    assert client.get("/health").status_code == 200
+    assert client.get("/health").status_code == 200
+    assert client.get("/health").status_code == 429
+    api_mod._rate_limit_buckets.clear()
+
+
+def test_api_internal_error_hides_raw_exception(monkeypatch):
+    from src import api as api_mod
+
+    def _boom(*args, **kwargs):
+        raise RuntimeError("sensitive internal stack detail")
+
+    monkeypatch.setattr(api_mod, "predict_single", _boom)
+    payload = {
+        "RevolvingUtilizationOfUnsecuredLines": 0.25,
+        "age": 40,
+        "NumberOfTime30-59DaysPastDueNotWorse": 0,
+        "DebtRatio": 0.30,
+        "MonthlyIncome": 6000.0,
+        "NumberOfOpenCreditLinesAndLoans": 8,
+        "NumberOfTimes90DaysLate": 0,
+        "NumberRealEstateLoansOrLines": 1,
+        "NumberOfTime60-89DaysPastDueNotWorse": 0,
+        "NumberOfDependents": 1,
+    }
+    resp = client.post("/predict", json=payload)
+    assert resp.status_code == 500
+    assert resp.json()["detail"] == "Internal server error."
 
 
 def test_api_batch_empty_rejected():
@@ -266,7 +357,12 @@ def test_api_batch_empty_rejected():
 
 def test_shap_explain_output_space_and_waterfall():
     import matplotlib.pyplot as plt
-    from src.explainability import explain_single, create_waterfall_figure, FEATURE_DESCRIPTIONS
+
+    from src.explainability import (
+        FEATURE_DESCRIPTIONS,
+        create_waterfall_figure,
+        explain_single,
+    )
     from src.feature_engineering import get_all_feature_names
 
     arts = load_artefacts(use_calibrated=True)

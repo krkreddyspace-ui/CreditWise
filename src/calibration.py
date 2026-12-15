@@ -24,7 +24,6 @@ forced into the final pipeline.
 
 import logging
 from pathlib import Path
-from typing import Dict, Tuple
 
 import joblib
 import matplotlib.pyplot as plt
@@ -87,7 +86,7 @@ def compare_calibration(
     model_name: str = "Model",
     n_bins: int = 10,
     save_dir: Path = FIGURES_DIR,
-) -> Dict:
+) -> dict:
     """Compare raw vs calibrated probabilities on the test set.
 
     Parameters
@@ -179,7 +178,7 @@ def compare_calibration_methods(
     model_name: str = "Model",
     n_bins: int = 10,
     save_dir: Path = FIGURES_DIR,
-) -> Tuple[object, Dict]:
+) -> tuple[object, dict]:
     """Fit Platt scaling (sigmoid) and Isotonic Regression on X_cal, select the
     method on X_cal via 3-fold CV Brier score (without touching X_test), and
     evaluate on the isolated X_test set.

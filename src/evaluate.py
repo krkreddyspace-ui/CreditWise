@@ -22,10 +22,8 @@ Plots saved
 * Calibration curves (if compare_calibration is called)
 """
 
-import json
 import logging
 from pathlib import Path
-from typing import Dict, List, Optional
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -46,7 +44,13 @@ from sklearn.metrics import (
     roc_curve,
 )
 
-from src.config import FIGURES_DIR, MODEL_COMPARISON_FILE, RESULTS_DIR
+from src.config import (
+    APPROVAL_RATES,
+    BOOTSTRAP_RESAMPLES,
+    FIGURES_DIR,
+    MODEL_COMPARISON_FILE,
+    RANDOM_SEED,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -55,8 +59,78 @@ MODEL_COLOURS = {
     "Logistic Regression": "#4C72B0",
     "Random Forest": "#55A868",
     "XGBoost": "#C44E52",
+    "XGBoost (Unweighted)": "#8172B3",
     "LightGBM": "#DD8452",
 }
+
+
+# ---------------------------------------------------------------------------
+# Credit-risk & bootstrap helper metrics
+# ---------------------------------------------------------------------------
+
+def compute_ks_statistic(y_true: np.ndarray, y_prob: np.ndarray) -> float:
+    """Compute Kolmogorov-Smirnov (KS) statistic: max(TPR - FPR)."""
+    y_true = np.asarray(y_true)
+    y_prob = np.asarray(y_prob)
+    if len(np.unique(y_true)) < 2:
+        return 0.0
+    fpr, tpr, _ = roc_curve(y_true, y_prob)
+    return float(np.max(tpr - fpr))
+
+
+def compute_recall_at_approval_rates(
+    y_true: np.ndarray,
+    y_prob: np.ndarray,
+    approval_rates: tuple[float, ...] = APPROVAL_RATES,
+) -> dict[str, float]:
+    """Compute default recall (capture rate) when approving the lowest-risk r% of applicants."""
+    y_true = np.asarray(y_true)
+    y_prob = np.asarray(y_prob)
+    n = len(y_true)
+    total_pos = float(y_true.sum())
+    order_desc = np.argsort(-y_prob, kind="mergesort")
+
+    out: dict[str, float] = {}
+    for rate in approval_rates:
+        pct = int(round(rate * 100))
+        key = f"recall_at_{pct}_approved"
+        if total_pos == 0 or n == 0:
+            out[key] = 0.0
+            continue
+        n_reject = max(0, min(n, int(round((1.0 - rate) * n))))
+        rejected_idx = order_desc[:n_reject]
+        out[key] = round(float(y_true[rejected_idx].sum() / total_pos), 4)
+    return out
+
+
+def bootstrap_roc_auc_ci(
+    y_true: np.ndarray,
+    y_prob: np.ndarray,
+    n_resamples: int = BOOTSTRAP_RESAMPLES,
+    random_seed: int = RANDOM_SEED,
+) -> tuple[float, float]:
+    """Compute 95% bootstrap confidence interval for ROC-AUC."""
+    y_true = np.asarray(y_true)
+    y_prob = np.asarray(y_prob)
+    n = len(y_true)
+    if n == 0 or len(np.unique(y_true)) < 2:
+        return (0.0, 0.0)
+
+    rng = np.random.default_rng(random_seed)
+    aucs = []
+    for _ in range(n_resamples):
+        idx = rng.integers(0, n, size=n)
+        yt = y_true[idx]
+        if len(np.unique(yt)) < 2:
+            continue
+        aucs.append(roc_auc_score(yt, y_prob[idx]))
+
+    if not aucs:
+        val = float(roc_auc_score(y_true, y_prob))
+        return (round(val, 4), round(val, 4))
+
+    low, high = np.percentile(aucs, [2.5, 97.5])
+    return (round(float(low), 4), round(float(high), 4))
 
 
 # ---------------------------------------------------------------------------
@@ -68,35 +142,35 @@ def compute_metrics(
     y_true: np.ndarray,
     y_pred: np.ndarray,
     y_prob: np.ndarray,
-) -> Dict:
-    """Compute the full set of classification metrics for one model.
+    compute_ci: bool = True,
+    n_bootstrap: int = BOOTSTRAP_RESAMPLES,
+) -> dict:
+    """Compute the full set of classification & credit-risk metrics for one model."""
+    roc_auc = float(roc_auc_score(y_true, y_prob))
+    gini = 2.0 * roc_auc - 1.0
+    ks_stat = compute_ks_statistic(y_true, y_prob)
+    recall_appr = compute_recall_at_approval_rates(y_true, y_prob)
 
-    Parameters
-    ----------
-    model_name : str
-        Human-readable model identifier (used as dict key and in plots).
-    y_true : array-like
-        True binary labels.
-    y_pred : array-like
-        Predicted binary labels (threshold 0.5 unless changed downstream).
-    y_prob : array-like
-        Predicted probability of the positive class (class 1).
+    if compute_ci:
+        ci_low, ci_high = bootstrap_roc_auc_ci(y_true, y_prob, n_resamples=n_bootstrap)
+    else:
+        ci_low, ci_high = round(roc_auc, 4), round(roc_auc, 4)
 
-    Returns
-    -------
-    dict
-        All metrics keyed by metric name.
-    """
     metrics = {
         "model": model_name,
-        "accuracy": round(accuracy_score(y_true, y_pred), 4),
-        "precision": round(precision_score(y_true, y_pred, zero_division=0), 4),
-        "recall": round(recall_score(y_true, y_pred, zero_division=0), 4),
-        "f1": round(f1_score(y_true, y_pred, zero_division=0), 4),
-        "roc_auc": round(roc_auc_score(y_true, y_prob), 4),
+        "roc_auc": round(roc_auc, 4),
+        "roc_auc_ci_low": ci_low,
+        "roc_auc_ci_high": ci_high,
+        "gini": round(gini, 4),
+        "ks": round(ks_stat, 4),
         "pr_auc": round(average_precision_score(y_true, y_prob), 4),
         "log_loss": round(log_loss(y_true, y_prob), 4),
         "brier_score": round(brier_score_loss(y_true, y_prob), 4),
+        **recall_appr,
+        "precision": round(precision_score(y_true, y_pred, zero_division=0), 4),
+        "recall": round(recall_score(y_true, y_pred, zero_division=0), 4),
+        "f1": round(f1_score(y_true, y_pred, zero_division=0), 4),
+        "accuracy": round(accuracy_score(y_true, y_pred), 4),
     }
 
     cm = confusion_matrix(y_true, y_pred)
@@ -106,13 +180,16 @@ def compute_metrics(
     metrics["tp"] = int(cm[1, 1])
 
     logger.info(
-        "[%s]  ACC=%.4f  AUC=%.4f  PR-AUC=%.4f  Recall=%.4f  F1=%.4f",
+        "[%s]  AUC=%.4f [%.4f, %.4f]  Gini=%.4f  KS=%.4f  PR-AUC=%.4f  LogLoss=%.4f  Brier=%.4f",
         model_name,
-        metrics["accuracy"],
         metrics["roc_auc"],
+        metrics["roc_auc_ci_low"],
+        metrics["roc_auc_ci_high"],
+        metrics["gini"],
+        metrics["ks"],
         metrics["pr_auc"],
-        metrics["recall"],
-        metrics["f1"],
+        metrics["log_loss"],
+        metrics["brier_score"],
     )
     return metrics
 
@@ -121,35 +198,38 @@ def compute_metrics(
 # Comparison table
 # ---------------------------------------------------------------------------
 
-def build_comparison_table(all_metrics: List[Dict]) -> pd.DataFrame:
-    """Convert a list of per-model metric dicts into a display DataFrame.
+def build_comparison_table(all_metrics: list[dict]) -> pd.DataFrame:
+    """Convert per-model metric dicts into a credit-risk comparison DataFrame."""
+    raw_df = pd.DataFrame(all_metrics)
+    if "roc_auc_ci_low" in raw_df.columns and "roc_auc_ci_high" in raw_df.columns:
+        raw_df["roc_auc_ci"] = raw_df.apply(
+            lambda r: f"[{r['roc_auc_ci_low']:.4f}, {r['roc_auc_ci_high']:.4f}]", axis=1
+        )
+    if "cv_roc_auc_mean" in raw_df.columns and "cv_roc_auc_std" in raw_df.columns:
+        raw_df["cv_roc_auc"] = raw_df.apply(
+            lambda r: f"{r['cv_roc_auc_mean']:.4f} ± {r['cv_roc_auc_std']:.4f}", axis=1
+        )
 
-    Parameters
-    ----------
-    all_metrics : list of dict
-        List returned by calling compute_metrics() for each model.
-
-    Returns
-    -------
-    pd.DataFrame
-        Rows = models, columns = metrics. Sorted by ROC-AUC descending.
-    """
-    display_cols = [
-        "model", "accuracy", "precision", "recall",
-        "f1", "roc_auc", "pr_auc", "log_loss", "brier_score",
-    ]
-    df = pd.DataFrame(all_metrics)[display_cols].sort_values("roc_auc", ascending=False)
-    df = df.rename(columns={
+    rename_map = {
         "model": "Model",
-        "accuracy": "Accuracy",
-        "precision": "Precision",
-        "recall": "Recall",
-        "f1": "F1",
+        "cv_roc_auc": "CV ROC-AUC",
         "roc_auc": "ROC-AUC",
+        "roc_auc_ci": "ROC-AUC 95% CI",
+        "gini": "Gini",
+        "ks": "KS",
         "pr_auc": "PR-AUC",
         "log_loss": "Log Loss",
         "brier_score": "Brier Score",
-    })
+        "recall_at_70_approved": "Recall@70%Appr",
+        "recall_at_80_approved": "Recall@80%Appr",
+        "recall_at_90_approved": "Recall@90%Appr",
+        "precision": "Precision",
+        "recall": "Recall",
+        "f1": "F1",
+        "accuracy": "Accuracy",
+    }
+    ordered_cols = [c for c in rename_map if c in raw_df.columns]
+    df = raw_df[ordered_cols].sort_values("roc_auc", ascending=False).rename(columns=rename_map)
     return df.reset_index(drop=True)
 
 
@@ -205,7 +285,7 @@ def plot_confusion_matrix(
 # ---------------------------------------------------------------------------
 
 def plot_roc_curves(
-    results: Dict[str, Dict],
+    results: dict[str, dict],
     y_true: np.ndarray,
     save_dir: Path = FIGURES_DIR,
 ) -> None:
@@ -249,7 +329,7 @@ def plot_roc_curves(
 # ---------------------------------------------------------------------------
 
 def plot_pr_curves(
-    results: Dict[str, Dict],
+    results: dict[str, dict],
     y_true: np.ndarray,
     save_dir: Path = FIGURES_DIR,
 ) -> None:
@@ -289,7 +369,7 @@ def plot_pr_curves(
 # ---------------------------------------------------------------------------
 
 def plot_calibration_curves(
-    results: Dict[str, Dict],
+    results: dict[str, dict],
     y_true: np.ndarray,
     n_bins: int = 10,
     save_dir: Path = FIGURES_DIR,

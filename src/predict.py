@@ -17,7 +17,7 @@ as a decision-support tool and NOT as an autonomous lending decision.
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, Tuple
+from typing import Any
 
 import joblib
 import numpy as np
@@ -39,14 +39,14 @@ from src.feature_engineering import engineer_features
 logger = logging.getLogger(__name__)
 
 # Module-level cache so artefacts are loaded only once per session
-_artefact_cache: Dict = {}
+_artefact_cache: dict = {}
 
 
 # ---------------------------------------------------------------------------
 # Artefact loading
 # ---------------------------------------------------------------------------
 
-def load_artefacts(use_calibrated: bool = False) -> Dict:
+def load_artefacts(use_calibrated: bool = False) -> dict:
     """Load the preprocessing pipeline, model, and feature list from disk.
 
     Results are cached after the first call.
@@ -118,13 +118,13 @@ def _check_file(path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 def predict_single(
-    applicant_data: Dict,
+    applicant_data: dict,
     pipeline: Any = None,
     model: Any = None,
     feature_names: Any = None,
     risk_thresholds: Any = None,
     use_calibrated: bool = True,
-) -> Dict:
+) -> dict:
     """Predict credit risk for a single applicant.
 
     Parameters
@@ -274,7 +274,7 @@ def probability_to_risk_category(probability: float) -> str:
 # Input validation
 # ---------------------------------------------------------------------------
 
-def validate_applicant_input(data: Dict) -> Dict:
+def validate_applicant_input(data: dict) -> dict:
     """Validate and sanitize raw user input from the Streamlit form.
 
     Parameters

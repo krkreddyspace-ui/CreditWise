@@ -27,12 +27,12 @@ Explainer selection
 * Fallback: KernelExplainer (slow but model-agnostic)
 """
 
-import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import matplotlib
+
 matplotlib.use("Agg")   # non-interactive backend for server/script use
 import matplotlib.pyplot as plt
 import numpy as np
@@ -48,7 +48,7 @@ TREE_MODEL_TYPES = ("RandomForestClassifier", "XGBClassifier", "LGBMClassifier")
 LINEAR_MODEL_TYPES = ("LogisticRegression",)
 
 # Plain-English descriptions for all 17 model features (10 base + 7 engineered)
-FEATURE_DESCRIPTIONS: Dict[str, str] = {
+FEATURE_DESCRIPTIONS: dict[str, str] = {
     "RevolvingUtilizationOfUnsecuredLines": "Ratio of revolving credit balance (e.g., credit cards) to total unsecured credit limits.",
     "age": "Applicant's age in years.",
     "NumberOfTime30-59DaysPastDueNotWorse": "Recorded count of payments 30–59 days overdue.",
@@ -76,7 +76,7 @@ FEATURE_DESCRIPTIONS: Dict[str, str] = {
 def build_explainer(
     model,
     X_background: np.ndarray,
-    feature_names: List[str],
+    feature_names: list[str],
     model_name: str = "",
 ) -> shap.Explainer:
     """Select and build the appropriate SHAP explainer for *model*.
@@ -191,7 +191,7 @@ def compute_shap_values(
 
 def global_feature_importance(
     shap_values: shap.Explanation,
-    feature_names: List[str],
+    feature_names: list[str],
 ) -> pd.DataFrame:
     """Compute mean |SHAP| importance ranking.
 
@@ -218,7 +218,7 @@ def global_feature_importance(
 def plot_shap_summary(
     shap_values: shap.Explanation,
     X: np.ndarray,
-    feature_names: List[str],
+    feature_names: list[str],
     model_name: str = "",
     save_dir: Path = FIGURES_DIR,
     max_display: int = SHAP_MAX_DISPLAY,
@@ -265,7 +265,7 @@ def plot_shap_summary(
 
 def plot_shap_bar_importance(
     shap_values: shap.Explanation,
-    feature_names: List[str],
+    feature_names: list[str],
     model_name: str = "",
     save_dir: Path = FIGURES_DIR,
     max_display: int = SHAP_MAX_DISPLAY,
@@ -294,10 +294,10 @@ def explain_single(
     explainer_or_model: Any,
     x_single_or_input: Any,
     feature_names_or_pipeline: Any = None,
-    feature_names: Optional[List[str]] = None,
-    background_sample: Optional[np.ndarray] = None,
+    feature_names: list[str] | None = None,
+    background_sample: np.ndarray | None = None,
     top_n: int = 10,
-) -> Dict:
+) -> dict:
     """Compute SHAP explanation for one applicant.
 
     Supports both:
@@ -314,8 +314,9 @@ def explain_single(
         - 'top_increasing': features most strongly pushing risk UP
         - 'top_decreasing': features most strongly pushing risk DOWN
     """
-    from src.feature_engineering import engineer_features
     import pandas as pd
+
+    from src.feature_engineering import engineer_features
 
     # High-level invocation: model, raw_dict, pipeline, feature_names, background_sample
     if isinstance(x_single_or_input, dict):
@@ -405,8 +406,8 @@ def explain_single(
 
 
 def create_waterfall_figure(
-    shap_res: Dict[str, Any],
-    raw_features: Optional[Dict[str, Any]] = None,
+    shap_res: dict[str, Any],
+    raw_features: dict[str, Any] | None = None,
     max_display: int = 12,
     title: str = "Individual SHAP Waterfall Explanation",
 ) -> plt.Figure:
@@ -450,7 +451,7 @@ def create_waterfall_figure(
 def plot_local_waterfall(
     explainer: shap.Explainer,
     x_single: np.ndarray,
-    feature_names: List[str],
+    feature_names: list[str],
     applicant_id: str = "applicant",
     save_dir: Path = FIGURES_DIR,
 ) -> Path:

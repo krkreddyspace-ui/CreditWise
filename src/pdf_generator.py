@@ -6,29 +6,36 @@ containing applicant profile, calibrated default probability,
 SHAP feature breakdowns, and underwriter narratives.
 """
 
-from typing import Dict, Any, Optional
-import io
 import datetime
-from reportlab.lib.pagesizes import letter
+import io
+from typing import Any
+
 from reportlab.lib import colors
+from reportlab.lib.enums import TA_RIGHT
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import (
-    SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, KeepTogether, HRFlowable
+    HRFlowable,
+    KeepTogether,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
 )
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT, TA_JUSTIFY
 
 
 def generate_credit_dossier_pdf(
-    applicant_data: Dict[str, Any],
-    prediction_result: Dict[str, Any],
-    shap_contributions: Optional[Dict[str, float]] = None,
-    narrative_result: Optional[Dict[str, Any]] = None,
-    counterfactual_result: Optional[Dict[str, Any]] = None,
+    applicant_data: dict[str, Any],
+    prediction_result: dict[str, Any],
+    shap_contributions: dict[str, float] | None = None,
+    narrative_result: dict[str, Any] | None = None,
+    counterfactual_result: dict[str, Any] | None = None,
     applicant_id: str = "CW-APP-2026-0849",
     model_name: str = "XGBoost (Isotonic Calibrated)",
-    calibration_info: Optional[Dict[str, Any]] = None,
+    calibration_info: dict[str, Any] | None = None,
     shap_output_space: str = "log-odds (margin)",
-    risk_thresholds: Optional[Dict[str, float]] = None,
+    risk_thresholds: dict[str, float] | None = None,
 ) -> bytes:
     """Generates a styled PDF Credit Risk Dossier in memory and returns bytes.
 
@@ -270,7 +277,7 @@ def generate_credit_dossier_pdf(
                 if isinstance(s, dict):
                     story.append(Paragraph(f"• <b>{s.get('feature', '')}:</b> {s.get('action', '')}", body_style))
                 else:
-                    story.append(Paragraph(f"• {str(s)}", body_style))
+                    story.append(Paragraph(f"• {s!s}", body_style))
             t_prob = counterfactual_result.get("counterfactual_probability_pct", 25.0)
             tier_note = " (Reaches Low Risk Tier)" if counterfactual_result.get("is_recourse_found") else " (Partial Reduction)"
             story.append(Spacer(1, 3))

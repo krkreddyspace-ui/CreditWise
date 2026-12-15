@@ -10,13 +10,14 @@ import logging
 import sys
 from pathlib import Path
 
+import joblib
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import plotly.express as px
-import plotly.graph_objects as go
 import streamlit as st
 
 # Ensure repository root and app directory are on Python path
@@ -30,46 +31,72 @@ if str(APP_DIR) not in sys.path:
 
 # Backend imports
 from src.config import (
-    BEST_MODEL_FILE, CALIBRATED_MODEL_FILE, CALIBRATION_RESULTS_FILE,
-    EXPECTED_FEATURE_COLUMNS, FAIRNESS_SUMMARY_FILE,
-    FEATURE_LIST_FILE, FIGURES_DIR, MODEL_METADATA_FILE,
-    PREPROCESSING_PIPELINE_FILE, RESULTS_DIR, RISK_THRESHOLDS_FILE,
-    SHAP_BACKGROUND_FILE, TARGET_COLUMN
+    AGE_ABLATION_FILE,
+    CALIBRATED_MODEL_FILE,
+    CALIBRATION_RESULTS_FILE,
+    DECISION_COMPARISON_FILE,
+    EXPECTED_FEATURE_COLUMNS,
+    FAIRNESS_MITIGATION_FILE,
+    FAIRNESS_SUMMARY_FILE,
+    FIGURES_DIR,
+    IV_TABLE_FILE,
+    MONITORING_DB_FILE,
+    MONOTONIC_COMPARISON_FILE,
+    PSI_ALERT_THRESHOLD,
+    PSI_WARN_THRESHOLD,
+    REFERENCE_STATS_FILE,
+    RESULTS_DIR,
+    SCORECARD_FILE,
+    SHAP_BACKGROUND_FILE,
 )
-from src.predict import (
-    load_artefacts, predict_single, probability_to_risk_category,
-    validate_applicant_input
-)
-from src.explainability import explain_single, create_waterfall_figure, FEATURE_DESCRIPTIONS, TREE_MODEL_TYPES
 from src.counterfactual import generate_counterfactual_recourse
+from src.explainability import (
+    FEATURE_DESCRIPTIONS,
+    create_waterfall_figure,
+    explain_single,
+)
+from src.monitoring import (
+    compute_drift_report,
+    load_logged_predictions,
+    simulate_income_drift,
+)
 from src.narrative import generate_executive_narrative
 from src.pdf_generator import generate_credit_dossier_pdf
+from src.predict import load_artefacts, predict_single, validate_applicant_input
 
 # Superdesign Modular Component Imports (Robust to execution directory)
 try:
-    from components.sidebar import render_sidebar
-    from components.header import render_page_header
     from components.cards import (
-        render_metric_card, render_pipeline_flow, render_decision_card
+        render_decision_card,
+        render_metric_card,
+        render_pipeline_flow,
     )
-    from components.risk_gauge import render_risk_gauge
     from components.charts import (
-        get_plotly_layout, create_model_comparison_bar_chart, create_confusion_matrix_heatmap,
-        create_shap_summary_bar_chart
+        create_confusion_matrix_heatmap,
+        create_model_comparison_bar_chart,
+        create_shap_summary_bar_chart,
+        get_plotly_layout,
     )
     from components.explanations import render_local_shap_explanation
+    from components.header import render_page_header
+    from components.risk_gauge import render_risk_gauge
+    from components.sidebar import render_sidebar
 except ModuleNotFoundError:
-    from app.components.sidebar import render_sidebar
-    from app.components.header import render_page_header
     from app.components.cards import (
-        render_metric_card, render_pipeline_flow, render_decision_card
+        render_decision_card,
+        render_metric_card,
+        render_pipeline_flow,
     )
-    from app.components.risk_gauge import render_risk_gauge
     from app.components.charts import (
-        get_plotly_layout, create_model_comparison_bar_chart, create_confusion_matrix_heatmap,
-        create_shap_summary_bar_chart
+        create_confusion_matrix_heatmap,
+        create_model_comparison_bar_chart,
+        create_shap_summary_bar_chart,
+        get_plotly_layout,
     )
     from app.components.explanations import render_local_shap_explanation
+    from app.components.header import render_page_header
+    from app.components.risk_gauge import render_risk_gauge
+    from app.components.sidebar import render_sidebar
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -139,6 +166,18 @@ def get_cached_csv(path_str: str):
     if p.exists():
         return pd.read_csv(p)
     return None
+
+
+@st.cache_resource
+def get_cached_scorecard():
+    """Loads the fitted WoE CreditScorecard if available."""
+    p = Path(SCORECARD_FILE)
+    if p.exists():
+        try:
+            import joblib
+            return joblib.load(p)
+        except Exception as e:
+            logger.warning("Failed to load scorecard: %s", e)
     return None
 
 
@@ -493,6 +532,31 @@ elif selected_page == "🎯 Risk Assessment":
             render_local_shap_explanation(local_shap, validated_input, output_space=shap_res.get("output_space", "log-odds (margin)"))
 
         # -------------------------------------------------------------
+        # ROW 4B: CREDITWISE SCORECARD & INFORMATION VALUE (IV)
+        # -------------------------------------------------------------
+        scorecard_obj = get_cached_scorecard()
+        iv_df_ra = get_cached_csv(str(IV_TABLE_FILE))
+        with st.expander("🧮 Scorecard (WoE Points & Information Value)", expanded=False):
+            if scorecard_obj is not None:
+                sc_out = scorecard_obj.score_single(validated_input)
+                c_sc1, c_sc2, c_sc3 = st.columns(3)
+                with c_sc1:
+                    render_metric_card("Applicant Scorecard Score", f"{sc_out['score']:.0f}", "Base 600 | PDO 20 | Odds 50:1", "#2563EB")
+                with c_sc2:
+                    render_metric_card("Base Points", f"{sc_out['base_points']:.1f}", "Intercept offset", "var(--cw-border)")
+                with c_sc3:
+                    render_metric_card("Scorecard Default Prob", f"{sc_out['prob_default']*100:.2f}%", "Logistic regression on WoE", "var(--cw-border)")
+                pts_df = pd.DataFrame(
+                    [{"Feature": k, "Points Contribution": v} for k, v in sc_out["feature_points"].items()]
+                ).sort_values("Points Contribution", ascending=True)
+                st.dataframe(pts_df, use_container_width=True, hide_index=True)
+            else:
+                st.info("Run `python -m src.scorecard` to fit the WoE CreditScorecard.")
+            if iv_df_ra is not None:
+                st.markdown("#### Feature Information Value (IV)")
+                st.dataframe(iv_df_ra, use_container_width=True, hide_index=True)
+
+        # -------------------------------------------------------------
         # ROW 5: ONE-CLICK INSTITUTIONAL PDF DOSSIER EXPORT
         # -------------------------------------------------------------
         st.markdown("<div style='margin-top: 1.2rem;'></div>", unsafe_allow_html=True)
@@ -627,7 +691,7 @@ elif selected_page == "📁 Portfolio Batch Studio":
                         "Debt_Ratio": round(float(r.get("DebtRatio", 0)), 2),
                         "Late_90d": r.get("NumberOfTimes90DaysLate", 0)
                     })
-                except Exception as ex_row:
+                except Exception:
                     pass
 
             df_scored = pd.DataFrame(scored_rows)
@@ -722,11 +786,12 @@ elif selected_page == "⚡ Model Intelligence":
     fairness_sum = get_cached_json(str(FAIRNESS_SUMMARY_FILE))
     test_sz = metadata.get("test_set_size", 29879)
 
-    tab_comp, tab_curves, tab_cal, tab_fair = st.tabs([
+    tab_comp, tab_curves, tab_cal, tab_fair, tab_sc = st.tabs([
         "📊 Model Comparison & Confusion Matrix",
         "📈 ROC & Precision-Recall Curves",
         "🎯 Probability Calibration",
-        "⚖️ Fairness Analysis"
+        "⚖️ Fairness Analysis",
+        "🧮 Scorecard & Monotonicity",
     ])
 
     with tab_comp:
@@ -847,16 +912,26 @@ elif selected_page == "⚡ Model Intelligence":
         df_fair_age = get_cached_csv(str(REPO_ROOT / RESULTS_DIR / "fairness_age.csv"))
         df_fair_dep = get_cached_csv(str(REPO_ROOT / RESULTS_DIR / "fairness_dependents.csv"))
         if df_fair_age is not None:
-            st.markdown("#### Age Group Fairness Metrics")
+            st.markdown("#### Age Group Fairness Metrics (Consistent Threshold = 0.30)")
             st.dataframe(df_fair_age, use_container_width=True, hide_index=True)
             if fairness_sum and "age" in fairness_sum:
                 dp_age = fairness_sum["age"].get("demographic_parity_difference")
+                dpr_age = fairness_sum["age"].get("demographic_parity_ratio")
                 eo_age = fairness_sum["age"].get("equal_opportunity_difference")
                 st.info(
-                    f"**Age Cohort Observation:** Demographic Parity Difference = **{dp_age}** "
-                    f"and Equal Opportunity Difference = **{eo_age}**. This indicates that positive prediction rates "
-                    f"and recall vary across age groups, reflecting differing historical default rates and credit profiles in the dataset."
+                    f"**Age Cohort Observation:** Demographic Parity Difference = **{dp_age}**, "
+                    f"Demographic Parity Ratio = **{dpr_age}**, Equal Opportunity Difference = **{eo_age}**."
                 )
+
+        df_ablation = get_cached_csv(str(AGE_ABLATION_FILE))
+        if df_ablation is not None:
+            st.markdown("#### Age Ablation: With Age vs. Without Age (`age`, `credit_line_density`)")
+            st.dataframe(df_ablation, use_container_width=True, hide_index=True)
+
+        df_mit = get_cached_csv(str(FAIRNESS_MITIGATION_FILE))
+        if df_mit is not None:
+            st.markdown("#### Fairlearn Mitigation: Before vs. After (`ThresholdOptimizer` fit on Calibration Split)")
+            st.dataframe(df_mit, use_container_width=True, hide_index=True)
         if df_fair_dep is not None:
             st.markdown("#### Dependents Group Fairness Metrics")
             st.dataframe(df_fair_dep, use_container_width=True, hide_index=True)
@@ -876,6 +951,29 @@ elif selected_page == "⚡ Model Intelligence":
             fd_img = REPO_ROOT / FIGURES_DIR / "fairness_dependents_group.png"
             if fd_img.exists():
                 st.image(str(fd_img), caption="Fairness Metrics by Dependents Group", use_container_width=True)
+
+    with tab_sc:
+        st.markdown("#### Feature Information Value (IV) Table")
+        iv_df_mi = get_cached_csv(str(IV_TABLE_FILE))
+        if iv_df_mi is not None:
+            st.dataframe(iv_df_mi, use_container_width=True, hide_index=True)
+        iv_fig = REPO_ROOT / FIGURES_DIR / "iv_importance.png"
+        if iv_fig.exists():
+            st.image(str(iv_fig), caption="Feature Information Value (IV) — Training Split", use_container_width=True)
+
+        mono_df = get_cached_csv(str(MONOTONIC_COMPARISON_FILE))
+        if mono_df is not None:
+            st.markdown("#### Monotonic-Constrained vs. Unconstrained XGBoost")
+            st.dataframe(mono_df, use_container_width=True, hide_index=True)
+            st.caption("Monotonic constraints enforce non-decreasing risk with utilization, debt ratio, and delinquency counts, and non-increasing risk with income.")
+
+        dec_df = get_cached_csv(str(DECISION_COMPARISON_FILE))
+        if dec_df is not None:
+            st.markdown("#### Cost-Based Decision Thresholds (Assumed Unit Economics)")
+            st.dataframe(dec_df, use_container_width=True, hide_index=True)
+            pc_fig = REPO_ROOT / FIGURES_DIR / "profit_curve_calibration.png"
+            if pc_fig.exists():
+                st.image(str(pc_fig), caption="Calibration-Set Expected Profit Curve", use_container_width=True)
 
 
 # PAGE 5: EXPLAINABILITY & RECOURSE
@@ -1122,7 +1220,96 @@ elif selected_page == "🧪 What-If Simulator":
         )
 
 
-# PAGE 6: METHODOLOGY & ETHICS
+# PAGE 6: MONITORING & DRIFT DETECTION
+elif selected_page == "📡 Monitoring":
+    render_page_header(
+        title="Production Monitoring & Drift Detection",
+        subtitle="Track live API prediction logs and Population Stability Index (PSI) against the training reference distribution.",
+        tag="MLOPS MONITORING",
+    )
+
+    ref_data = None
+    if Path(REFERENCE_STATS_FILE).exists():
+        ref_data = joblib.load(REFERENCE_STATS_FILE)
+    else:
+        st.warning(
+            f"Reference distribution file not found at `{REFERENCE_STATS_FILE}`. "
+            "Run `python -m src.train` to generate training reference statistics."
+        )
+
+    logged_df = load_logged_predictions(MONITORING_DB_FILE)
+
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        st.metric("Logged API Predictions", f"{len(logged_df):,}")
+    with c2:
+        st.metric("PSI Warning Threshold", f"{PSI_WARN_THRESHOLD:.2f}")
+    with c3:
+        st.metric("PSI Alert Threshold", f"{PSI_ALERT_THRESHOLD:.2f}")
+
+    st.markdown("---")
+
+    col_ctrl1, col_ctrl2 = st.columns([2, 1])
+    with col_ctrl1:
+        data_source = st.radio(
+            "Comparison Source",
+            ["Live API SQLite Logs", "Simulated -20% Income Drift"],
+            horizontal=True,
+        )
+    with col_ctrl2:
+        st.caption(f"SQLite DB: `{MONITORING_DB_FILE}`")
+
+    if ref_data is not None:
+        ref_features = ref_data["features"]
+        ref_probs = ref_data["probabilities"]
+
+        drift_df = None
+        if data_source == "Simulated -20% Income Drift":
+            drift_df = simulate_income_drift(
+                income_multiplier=0.80,
+                n_samples=500,
+                ref_path=REFERENCE_STATS_FILE,
+            )
+            st.info(
+                "Showing a simulated cohort with **MonthlyIncome reduced by 20%** "
+                "against the training reference distribution."
+            )
+        elif logged_df.empty:
+            st.info(
+                "No live API predictions logged yet. Send requests to `POST /predict` or `POST /predict/batch`, "
+                "or select **Simulated -20% Income Drift** above to inspect PSI alerts."
+            )
+        else:
+            drift_df = compute_drift_report(ref_features, ref_probs, logged_df)
+
+        if drift_df is not None and not drift_df.empty:
+            n_alerts = int((drift_df["Status"] == "ALERT").sum())
+            n_warns = int((drift_df["Status"] == "WARNING").sum())
+
+            if n_alerts > 0:
+                st.error(
+                    f"Drift Alert: {n_alerts} feature/score distribution(s) exceeded PSI >= {PSI_ALERT_THRESHOLD:.2f}."
+                )
+            elif n_warns > 0:
+                st.warning(
+                    f"Drift Warning: {n_warns} feature/score distribution(s) exceeded PSI >= {PSI_WARN_THRESHOLD:.2f}."
+                )
+            else:
+                st.success("All monitored features and prediction scores are stable (PSI < 0.10).")
+
+            st.subheader("Population Stability Index (PSI) Report")
+            st.dataframe(
+                drift_df.style.format({"PSI": "{:.4f}"}),
+                use_container_width=True,
+                hide_index=True,
+            )
+
+            if data_source == "Live API SQLite Logs" and not logged_df.empty:
+                with st.expander("Recent Logged Predictions (Latest 25)"):
+                    st.dataframe(logged_df.head(25), use_container_width=True, hide_index=True)
+
+
+# PAGE 7: METHODOLOGY & ETHICS
 elif selected_page == "📘 Methodology & Ethics":
     render_page_header(
         title="Methodology & Responsible AI",

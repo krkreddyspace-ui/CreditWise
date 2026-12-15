@@ -6,6 +6,7 @@ with semantic color bands (Low: 0-30%, Moderate: 30-60%, High: 60-100%).
 """
 
 import textwrap
+
 import streamlit as st
 
 

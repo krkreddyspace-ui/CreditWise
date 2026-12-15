@@ -1,22 +1,47 @@
-version: '3.8'
-
 services:
-  streamlit-ui:
-    build: .
-    container_name: creditwise-ui
-    ports:
-      - "8501:8501"
-    environment:
-      - PORT=8501
-    restart: unless-stopped
-    command: ["streamlit", "run", "app/app.py", "--server.port=8501", "--server.address=0.0.0.0"]
-
   fastapi-api:
     build: .
     container_name: creditwise-api
+    command: uvicorn src.api:app --host 0.0.0.0 --port 8000
     ports:
       - "8000:8000"
+    volumes:
+      - ./models:/app/models
+      - ./reports:/app/reports
+      - ./data:/app/data
     environment:
-      - PORT=8000
+      - PYTHONUNBUFFERED=1
+      - CREDITWISE_MODELS_DIR=/app/models
+      - CREDITWISE_MONITORING_DB=/app/reports/monitoring.db
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
     restart: unless-stopped
-    command: ["uvicorn", "src.api:app", "--host", "0.0.0.0", "--port", "8000"]
+
+  streamlit-ui:
+    build: .
+    container_name: creditwise-ui
+    command: streamlit run app/app.py --server.port=8501 --server.address=0.0.0.0
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./models:/app/models
+      - ./reports:/app/reports
+      - ./data:/app/data
+    environment:
+      - PYTHONUNBUFFERED=1
+      - CREDITWISE_MODELS_DIR=/app/models
+      - CREDITWISE_MONITORING_DB=/app/reports/monitoring.db
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      fastapi-api:
+        condition: service_healthy
+    restart: unless-stopped

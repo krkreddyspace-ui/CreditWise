@@ -8,6 +8,7 @@ All paths are constructed relative to the project root so the project
 is portable across machines.
 """
 
+import os
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
@@ -16,9 +17,9 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 # ---------------------------------------------------------------------------
-# Data paths
+# Data paths (overridable via environment variables)
 # ---------------------------------------------------------------------------
-DATA_DIR = PROJECT_ROOT / "data"
+DATA_DIR = Path(os.environ.get("CREDITWISE_DATA_DIR", str(PROJECT_ROOT / "data")))
 RAW_DATA_DIR = DATA_DIR / "raw"
 PROCESSED_DATA_DIR = DATA_DIR / "processed"
 
@@ -26,10 +27,10 @@ PROCESSED_DATA_DIR = DATA_DIR / "processed"
 RAW_DATA_FILE = RAW_DATA_DIR / "cs-training.csv"
 
 # ---------------------------------------------------------------------------
-# Output paths
+# Output paths (overridable via environment variables)
 # ---------------------------------------------------------------------------
-MODELS_DIR = PROJECT_ROOT / "models"
-REPORTS_DIR = PROJECT_ROOT / "reports"
+MODELS_DIR = Path(os.environ.get("CREDITWISE_MODELS_DIR", str(PROJECT_ROOT / "models")))
+REPORTS_DIR = Path(os.environ.get("CREDITWISE_REPORTS_DIR", str(PROJECT_ROOT / "reports")))
 FIGURES_DIR = REPORTS_DIR / "figures"
 RESULTS_DIR = REPORTS_DIR / "results"
 
@@ -40,9 +41,22 @@ CALIBRATED_MODEL_FILE = MODELS_DIR / "calibrated_model.joblib"
 FEATURE_LIST_FILE = MODELS_DIR / "feature_list.json"
 MODEL_METADATA_FILE = MODELS_DIR / "model_metadata.json"
 RISK_THRESHOLDS_FILE = MODELS_DIR / "risk_thresholds.json"
+AGE_ABLATION_FILE = RESULTS_DIR / "age_ablation_comparison.csv"
 CALIBRATION_RESULTS_FILE = MODELS_DIR / "calibration_results.json"
+CALIBRATION_COMPARISON_CSV = RESULTS_DIR / "calibration_comparison.csv"
+CONFORMAL_QUANTILES_FILE = MODELS_DIR / "conformal_quantiles.json"
+DECISION_COMPARISON_FILE = RESULTS_DIR / "decision_threshold_comparison.csv"
+FAIRNESS_MITIGATION_FILE = RESULTS_DIR / "fairness_mitigation_comparison.csv"
 FAIRNESS_SUMMARY_FILE = RESULTS_DIR / "fairness_summary.json"
+IMBALANCE_COMPARISON_FILE = RESULTS_DIR / "imbalance_comparison.csv"
+IV_TABLE_FILE = RESULTS_DIR / "iv_table.csv"
 MODEL_COMPARISON_FILE = RESULTS_DIR / "model_comparison.csv"
+MONITORING_DB_FILE = Path(os.environ.get("CREDITWISE_MONITORING_DB", str(MODELS_DIR / "monitoring.db")))
+MONOTONIC_COMPARISON_FILE = RESULTS_DIR / "monotonic_comparison.csv"
+MONOTONIC_MODEL_FILE = MODELS_DIR / "monotonic_xgboost.joblib"
+REFERENCE_STATS_FILE = MODELS_DIR / "reference_distribution.joblib"
+SCORECARD_COMPARISON_FILE = RESULTS_DIR / "scorecard_comparison.csv"
+SCORECARD_FILE = MODELS_DIR / "scorecard.joblib"
 SHAP_BACKGROUND_FILE = MODELS_DIR / "shap_background.joblib"
 
 # ---------------------------------------------------------------------------
@@ -82,6 +96,37 @@ STRATIFY_SPLIT = True     # stratify on target
 # ---------------------------------------------------------------------------
 CV_FOLDS = 5
 CV_SCORING = "roc_auc"    # primary CV metric
+BOOTSTRAP_RESAMPLES = 1000
+APPROVAL_RATES = (0.70, 0.80, 0.90)
+
+# ---------------------------------------------------------------------------
+# Credit Scorecard parameters (Base 600, PDO 20, Odds 50:1 good:bad)
+# ---------------------------------------------------------------------------
+SCORECARD_BASE_SCORE = 600
+SCORECARD_PDO = 20
+SCORECARD_BASE_ODDS = 50.0
+
+# ---------------------------------------------------------------------------
+# Cost-based decision threshold parameters (ASSUMPTIONS — academic unit economics)
+# ---------------------------------------------------------------------------
+DECISION_ASSUMPTIONS = {
+    "loan_amount": 10000.0,       # ASSUMPTION: average unsecured loan size ($)
+    "interest_margin": 0.12,      # ASSUMPTION: net interest margin on performing loan
+    "lgd": 0.60,                  # ASSUMPTION: loss given default
+    "review_cost": 150.0,         # ASSUMPTION: manual underwriting review cost ($)
+    "review_capture_rate": 0.40,  # ASSUMPTION: fraction of defaults prevented by manual review
+}
+
+# ---------------------------------------------------------------------------
+# API hardening defaults (overridable via environment variables)
+# ---------------------------------------------------------------------------
+MAX_BATCH_SIZE = 1000
+DEFAULT_CORS_ORIGINS = [
+    "http://localhost:8501",
+    "http://127.0.0.1:8501",
+    "http://localhost:3000",
+]
+DEFAULT_RATE_LIMIT_PER_MIN = 120
 
 # ---------------------------------------------------------------------------
 # Risk probability thresholds
@@ -146,8 +191,18 @@ LGBM_PARAM_GRID = {
     "class_weight": ["balanced", None],
 }
 
-RANDOMIZED_SEARCH_ITER = 20   # number of parameter combinations to try
-RANDOMIZED_SEARCH_CV = 3      # inner CV folds during search
+OPTUNA_TRIALS = 30
+
+# ---------------------------------------------------------------------------
+# MLflow experiment tracking & Monitoring PSI thresholds
+# ---------------------------------------------------------------------------
+MLFLOW_TRACKING_URI = os.environ.get(
+    "MLFLOW_TRACKING_URI", f"sqlite:///{(PROJECT_ROOT / 'mlflow.db').as_posix()}"
+)
+MLFLOW_EXPERIMENT_NAME = os.environ.get("MLFLOW_EXPERIMENT_NAME", "CreditWise")
+
+PSI_WARN_THRESHOLD = 0.10
+PSI_ALERT_THRESHOLD = 0.25
 
 # ---------------------------------------------------------------------------
 # SHAP settings

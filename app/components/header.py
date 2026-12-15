@@ -5,6 +5,7 @@ Renders sticky-style page headers, breadcrumbs, and semantic tags.
 """
 
 import textwrap
+
 import streamlit as st
 
 

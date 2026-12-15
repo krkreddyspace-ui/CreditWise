@@ -13,16 +13,16 @@ import warnings
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
 import seaborn as sns
 from scipy import stats
 
-from src.config import FIGURES_DIR, RAW_DATA_FILE, TARGET_COLUMN
-from src.data_loader import load_raw_data, get_dataset_summary
+from src.config import FIGURES_DIR, TARGET_COLUMN
+from src.data_loader import get_dataset_summary, load_raw_data
 
 warnings.filterwarnings("ignore")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s  %(message)s")

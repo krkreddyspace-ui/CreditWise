@@ -6,13 +6,14 @@ and plain-English feature descriptions.
 """
 
 import textwrap
-from typing import Dict, Any
+from typing import Any
+
 import streamlit as st
 
 
 def render_local_shap_explanation(
-    shap_dict: Dict[str, float],
-    raw_features: Dict[str, Any],
+    shap_dict: dict[str, float],
+    raw_features: dict[str, Any],
     output_space: str = "log-odds (margin)",
 ) -> None:
     """Renders local feature contribution table with Stitch styling."""

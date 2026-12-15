@@ -6,11 +6,12 @@ system status badges, and academic decision-support footer.
 """
 
 import textwrap
-from typing import Dict, Any
+from typing import Any
+
 import streamlit as st
 
 
-def render_sidebar(model_metadata: Dict[str, Any]) -> str:
+def render_sidebar(model_metadata: dict[str, Any]) -> str:
     """Renders the persistent charcoal left sidebar navigation shell."""
     with st.sidebar:
         # Stitch Brand Header with Shield + Trendline SVG
@@ -46,6 +47,7 @@ def render_sidebar(model_metadata: Dict[str, Any]) -> str:
                 "⚡ Model Intelligence",
                 "🔍 Explainability & Recourse",
                 "🧪 What-If Simulator",
+                "📡 Monitoring",
                 "📘 Methodology & Ethics"
             ],
             index=0,

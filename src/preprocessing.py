@@ -27,7 +27,6 @@ Usage
 """
 
 import logging
-from typing import Tuple
 
 import numpy as np
 import pandas as pd
@@ -55,7 +54,7 @@ def split_data(
     df: pd.DataFrame,
     test_size: float = TEST_SIZE,
     random_state: int = RANDOM_SEED,
-) -> Tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
     """Split the raw DataFrame into stratified train and test sets.
 
     Parameters
@@ -146,7 +145,7 @@ def fit_pipeline(
     pipeline: Pipeline,
     X_train: pd.DataFrame,
     X_test: pd.DataFrame,
-) -> Tuple[np.ndarray, np.ndarray, Pipeline]:
+) -> tuple[np.ndarray, np.ndarray, Pipeline]:
     """Fit *pipeline* on training data and transform both splits.
 
     Parameters

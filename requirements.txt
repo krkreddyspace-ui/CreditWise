@@ -13,8 +13,9 @@ scikit-learn==1.7.2
 xgboost==3.1.1
 lightgbm==4.7.0
 
-# Class imbalance
+# Class imbalance & fairness
 imbalanced-learn==0.14.2
+fairlearn>=0.10.0
 
 # Explainability
 shap==0.52.0
@@ -40,8 +41,9 @@ reportlab>=4.0.0
 pytest>=8.0.0
 httpx>=0.24.0
 
-# Optional: hyperparameter tuning (not installed by default)
-# optuna>=3.6.0
+# Optional: hyperparameter tuning & experiment tracking
+mlflow>=2.15.0
+optuna>=3.6.0
 
 # Notebook support (already installed — listed for completeness)
 # jupyter

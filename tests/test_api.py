@@ -8,8 +8,8 @@ Automated test suite verifying FastAPI REST endpoints:
 - POST /explain (local SHAP breakdown)
 """
 
-import pytest
 from fastapi.testclient import TestClient
+
 from src.api import app
 
 client = TestClient(app)

@@ -15,6 +15,12 @@ models/*.json
 reports/figures/
 reports/results/
 
+# MLflow & Monitoring SQLite
+mlruns/
+mlflow.db
+*.db
+*.sqlite
+
 # Python cache
 __pycache__/
 *.py[cod]

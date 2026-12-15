@@ -14,7 +14,6 @@ These tests verify:
   - model artefacts can be loaded after training (skipped if not trained yet)
 """
 
-import json
 import sys
 from pathlib import Path
 
@@ -29,7 +28,6 @@ from src.config import EXPECTED_FEATURE_COLUMNS, RISK_THRESHOLDS
 from src.feature_engineering import engineer_features, get_all_feature_names
 from src.predict import probability_to_risk_category, validate_applicant_input
 from src.preprocessing import build_preprocessing_pipeline
-
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -266,3 +264,59 @@ class TestArtefactLoading:
         result = predict_single(sample_applicant)
         assert 0.0 <= result["default_probability"] <= 1.0
         assert result["risk_category"] in ("low", "medium", "high")
+
+
+class TestRealDataLoading:
+    def test_real_dataset_loads_if_present(self):
+        from src.config import RAW_DATA_FILE
+        if not RAW_DATA_FILE.exists():
+            pytest.skip("Real dataset data/raw/cs-training.csv not present.")
+
+        from src.data_loader import load_raw_data
+        df = load_raw_data(RAW_DATA_FILE)
+        assert len(df) > 0
+        assert "SeriousDlqin2yrs" in df.columns
+
+
+class TestPhase2EvaluationAndSelection:
+    def test_select_best_model_uses_cv_only(self):
+        from src.train import select_best_model_by_cv
+
+        cv_results = {
+            "Logistic Regression": {"mean": 0.8100, "std": 0.010},
+            "XGBoost": {"mean": 0.8650, "std": 0.008},
+            "LightGBM": {"mean": 0.8590, "std": 0.009},
+        }
+        assert select_best_model_by_cv(cv_results) == "XGBoost"
+
+    def test_credit_risk_metrics_and_bootstrap_ci(self):
+        from src.evaluate import build_comparison_table, compute_metrics
+
+        rng = np.random.default_rng(42)
+        y_true = rng.integers(0, 2, size=300)
+        y_prob = np.clip(y_true * 0.55 + rng.uniform(0.0, 0.45, size=300), 0.01, 0.99)
+        y_pred = (y_prob >= 0.5).astype(int)
+
+        m = compute_metrics("XGBoost", y_true, y_pred, y_prob, compute_ci=True, n_bootstrap=100)
+        assert abs(m["gini"] - (2 * m["roc_auc"] - 1)) < 1e-3
+        assert 0.0 <= m["ks"] <= 1.0
+        assert m["roc_auc_ci_low"] <= m["roc_auc"] <= m["roc_auc_ci_high"]
+        for k in ("recall_at_70_approved", "recall_at_80_approved", "recall_at_90_approved"):
+            assert 0.0 <= m[k] <= 1.0
+
+        df = build_comparison_table([m])
+        assert list(df.columns)[0] == "Model"
+        assert "ROC-AUC" in df.columns
+        assert "Gini" in df.columns
+        assert "KS" in df.columns
+
+    def test_imbalance_strategies_cv_comparison(self, tmp_path, monkeypatch):
+        from src import train as train_mod
+        monkeypatch.setattr(train_mod, "IMBALANCE_COMPARISON_FILE", tmp_path / "imb.csv")
+
+        rng = np.random.default_rng(42)
+        X = rng.normal(size=(150, 5))
+        y = np.array([0] * 130 + [1] * 20)
+        df_imb = train_mod.compare_imbalance_strategies(X, y, cv_folds=3)
+        assert set(df_imb["strategy"]) == {"none", "class_weight", "smote", "random_oversample"}
+        assert (tmp_path / "imb.csv").exists()

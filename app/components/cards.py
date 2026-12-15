@@ -6,6 +6,7 @@ with adaptive Light/Dark CSS variables and Source Code Pro tabular numerals.
 """
 
 import textwrap
+
 import streamlit as st
 
 
