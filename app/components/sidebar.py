@@ -74,6 +74,10 @@ def render_sidebar(model_metadata: dict[str, Any]) -> str:
         # System Status Card
         best_model_name = model_metadata.get("best_model_name", "XGBoost")
         n_test = model_metadata.get("test_set_size", 29879)
+        is_demo = bool(model_metadata.get("is_synthetic_demo", False))
+        mode_label = "Demo Fallback" if is_demo else "Trained Model"
+        mode_bg = "rgba(245, 158, 11, 0.2)" if is_demo else "rgba(16, 185, 129, 0.2)"
+        mode_fg = "#FBBF24" if is_demo else "#34D399"
 
         status_html = textwrap.dedent(f"""
             <div style="background-color: #1F2937; border: 1px solid #374151; border-radius: 10px; padding: 0.85rem; margin: 0.75rem 0 1rem 0;">
@@ -83,6 +87,10 @@ def render_sidebar(model_metadata: dict[str, Any]) -> str:
                 <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.35rem;">
                     <span style="font-size: 0.78rem; color: #F9FAFB;">Active Model</span>
                     <span class="cw-mono" style="font-size: 0.72rem; background: rgba(37, 99, 235, 0.25); color: #93C5FD; padding: 2px 7px; border-radius: 9999px; font-weight: 600;">{best_model_name}</span>
+                </div>
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.35rem;">
+                    <span style="font-size: 0.78rem; color: #F9FAFB;">Model Mode</span>
+                    <span class="cw-mono" style="font-size: 0.70rem; background: {mode_bg}; color: {mode_fg}; padding: 2px 7px; border-radius: 9999px; font-weight: 600;">{mode_label}</span>
                 </div>
                 <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.35rem;">
                     <span style="font-size: 0.78rem; color: #F9FAFB;">Dataset</span>

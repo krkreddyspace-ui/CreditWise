@@ -35,6 +35,7 @@ from src.config import (
     APP_DISCLAIMER,
     CALIBRATION_RESULTS_FILE,
     CONFORMAL_QUANTILES_FILE,
+    CREDITWISE_ENV,
     DECISION_SUPPORT_LABELS,
     DEFAULT_CORS_ORIGINS,
     DEFAULT_RATE_LIMIT_PER_MIN,
@@ -310,9 +311,13 @@ def health_check():
     """System health check endpoint verifying model artifact readiness."""
     try:
         arts = get_system_artefacts()
+        meta = arts.get("metadata", {})
         return {
             "status": "healthy",
-            "model_name": arts.get("metadata", {}).get("best_model_name", "Unknown"),
+            "environment": CREDITWISE_ENV,
+            "model_name": meta.get("best_model_name", "Unknown"),
+            "model_version": meta.get("model_version", "1.0.0"),
+            "is_synthetic_demo": bool(meta.get("is_synthetic_demo", False)),
             "features_count": len(arts.get("feature_names", [])),
             "pipeline_ready": arts.get("pipeline") is not None,
         }

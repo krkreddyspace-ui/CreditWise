@@ -48,6 +48,8 @@ from src.config import (
     RESULTS_DIR,
     SCORECARD_FILE,
     SHAP_BACKGROUND_FILE,
+    get_api_url,
+    is_production_env,
 )
 from src.counterfactual import generate_counterfactual_recourse
 from src.explainability import (
@@ -200,7 +202,13 @@ try:
     risk_thresholds = RISK_THRESHOLDS
     background_df = get_cached_shap_background()
 except (OSError, ValueError, RuntimeError) as e:
-    st.error(f"Error loading system artifacts: {e}")
+    logger.exception("Error loading system artifacts: %s", e)
+    if is_production_env():
+        st.error(
+            "Unable to initialize CreditWise model artefacts. Please check server logs and deployment configuration."
+        )
+    else:
+        st.error(f"Error loading system artifacts: {e}")
     st.stop()
 
 
@@ -1406,7 +1414,23 @@ elif selected_page == "📡 Monitoring":
             horizontal=True,
         )
     with col_ctrl2:
-        st.caption(f"SQLite DB: `{MONITORING_DB_FILE}`")
+        if is_production_env():
+            st.caption(f"Storage: `{MONITORING_DB_FILE.name}` (ephemeral container storage)")
+        else:
+            st.caption(f"SQLite DB: `{MONITORING_DB_FILE}`")
+
+    api_url = get_api_url()
+    if api_url:
+        try:
+            import httpx
+
+            resp = httpx.get(f"{api_url}/health", timeout=1.5)
+            if resp.status_code == 200:
+                st.caption("Backend API status: Connected")
+            else:
+                st.caption("Backend API status: Degraded (dashboard local inference remains operational)")
+        except Exception:  # noqa: BLE001 — optional API status probe must never break dashboard
+            st.caption("Backend API status: Unavailable (dashboard running standalone local inference)")
 
     if ref_data is not None:
         ref_features = ref_data["features"]

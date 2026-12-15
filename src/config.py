@@ -9,7 +9,29 @@ is portable across machines.
 """
 
 import os
+import tempfile
 from pathlib import Path
+
+# ---------------------------------------------------------------------------
+# Environment / Deployment Mode
+# ---------------------------------------------------------------------------
+CREDITWISE_ENV = os.environ.get("CREDITWISE_ENV", "development").strip().lower()
+
+
+def is_production_env() -> bool:
+    """Return True when running with CREDITWISE_ENV=production."""
+    return os.environ.get("CREDITWISE_ENV", CREDITWISE_ENV).strip().lower() == "production"
+
+
+def get_api_url() -> str | None:
+    """Return normalized CREDITWISE_API_URL if configured (avoids localhost in production)."""
+    raw = os.environ.get("CREDITWISE_API_URL", "").strip().rstrip("/")
+    if not raw:
+        return None
+    if not raw.startswith(("http://", "https://")):
+        return f"http://{raw}"
+    return raw
+
 
 # ---------------------------------------------------------------------------
 # Project root (one level above src/)
@@ -51,7 +73,12 @@ FAIRNESS_SUMMARY_FILE = RESULTS_DIR / "fairness_summary.json"
 IMBALANCE_COMPARISON_FILE = RESULTS_DIR / "imbalance_comparison.csv"
 IV_TABLE_FILE = RESULTS_DIR / "iv_table.csv"
 MODEL_COMPARISON_FILE = RESULTS_DIR / "model_comparison.csv"
-MONITORING_DB_FILE = Path(os.environ.get("CREDITWISE_MONITORING_DB", str(MODELS_DIR / "monitoring.db")))
+_DEFAULT_MONITORING_DB = (
+    Path(tempfile.gettempdir()) / "monitoring.db"
+    if CREDITWISE_ENV == "production"
+    else MODELS_DIR / "monitoring.db"
+)
+MONITORING_DB_FILE = Path(os.environ.get("CREDITWISE_MONITORING_DB", str(_DEFAULT_MONITORING_DB)))
 MONOTONIC_COMPARISON_FILE = RESULTS_DIR / "monotonic_comparison.csv"
 MONOTONIC_MODEL_FILE = MODELS_DIR / "monotonic_xgboost.joblib"
 REFERENCE_STATS_FILE = MODELS_DIR / "reference_distribution.joblib"

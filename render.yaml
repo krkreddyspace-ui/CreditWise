@@ -4,27 +4,46 @@ services:
     runtime: docker
     plan: free
     dockerfilePath: ./Dockerfile
-    dockerCommand: uvicorn src.api:app --host 0.0.0.0 --port 10000
+    dockerCommand: sh -c "uvicorn src.api:app --host 0.0.0.0 --port ${PORT:-10000}"
     healthCheckPath: /health
     envVars:
-      - key: PORT
-        value: 10000
+      - key: CREDITWISE_ENV
+        value: production
       - key: CREDITWISE_MODELS_DIR
         value: /app/models
+      - key: CREDITWISE_REPORTS_DIR
+        value: /app/reports
       - key: CREDITWISE_MONITORING_DB
         value: /tmp/monitoring.db
+      - key: CREDITWISE_MODEL_URL
+        sync: false
+      - key: CREDITWISE_MODEL_SHA256
+        sync: false
+      - key: CREDITWISE_CORS_ORIGINS
+        sync: false
 
   - type: web
     name: creditwise-ui
     runtime: docker
     plan: free
     dockerfilePath: ./Dockerfile
-    dockerCommand: streamlit run app/app.py --server.port=10000 --server.address=0.0.0.0
+    dockerCommand: sh -c "streamlit run app/app.py --server.port=${PORT:-8501} --server.address=0.0.0.0 --server.headless=true --browser.gatherUsageStats=false"
     healthCheckPath: /_stcore/health
     envVars:
-      - key: PORT
-        value: 10000
+      - key: CREDITWISE_ENV
+        value: production
       - key: CREDITWISE_MODELS_DIR
         value: /app/models
+      - key: CREDITWISE_REPORTS_DIR
+        value: /app/reports
       - key: CREDITWISE_MONITORING_DB
         value: /tmp/monitoring.db
+      - key: CREDITWISE_MODEL_URL
+        sync: false
+      - key: CREDITWISE_MODEL_SHA256
+        sync: false
+      - key: CREDITWISE_API_URL
+        fromService:
+          type: web
+          name: creditwise-api
+          property: hostport

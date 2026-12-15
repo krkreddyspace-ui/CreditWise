@@ -26,7 +26,9 @@ WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PATH="/opt/venv/bin:$PATH"
+    PATH="/opt/venv/bin:$PATH" \
+    CREDITWISE_MODELS_DIR=/app/models \
+    CREDITWISE_REPORTS_DIR=/app/reports
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libgomp1 \
@@ -39,12 +41,13 @@ COPY --from=builder /opt/venv /opt/venv
 
 COPY --chown=creditwise:creditwise src/ ./src/
 COPY --chown=creditwise:creditwise app/ ./app/
+COPY --chown=creditwise:creditwise .streamlit/ ./.streamlit/
 COPY --chown=creditwise:creditwise models/ ./models/
 COPY --chown=creditwise:creditwise reports/ ./reports/
 COPY --chown=creditwise:creditwise docker/entrypoint.sh ./docker/entrypoint.sh
 
-RUN mkdir -p /app/data \
-    && chown -R creditwise:creditwise /app/data \
+RUN mkdir -p /app/data /app/reports/results /app/reports/figures \
+    && chown -R creditwise:creditwise /app/data /app/models /app/reports \
     && sed -i 's/\r$//' /app/docker/entrypoint.sh \
     && chmod +x /app/docker/entrypoint.sh
 
@@ -56,4 +59,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=25s --retries=3 \
     CMD curl -sf "http://localhost:${PORT:-8501}/_stcore/health" >/dev/null || curl -sf "http://localhost:${PORT:-8000}/health" >/dev/null || exit 1
 
 ENTRYPOINT ["/app/docker/entrypoint.sh"]
-CMD ["streamlit", "run", "app/app.py", "--server.port=8501", "--server.address=0.0.0.0"]
+CMD ["sh", "-c", "streamlit run app/app.py --server.port=${PORT:-8501} --server.address=0.0.0.0 --server.headless=true --browser.gatherUsageStats=false"]

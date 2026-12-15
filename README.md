@@ -9,7 +9,7 @@
 ![Docker](https://img.shields.io/badge/Docker-Ready-2496ED)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-> **Deployment Status**: Configured (`render.yaml` & multi-stage `Dockerfile`), not yet deployed to a public URL. See [Containerization & Free-Tier Deployment](#4-containerization--free-tier-deployment) below for 1-click Render / Hugging Face Spaces setup.
+> **Deployment Status**: Configured (`render.yaml`, `Dockerfile`, [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md), [MODEL_DEPLOYMENT_GUIDE.md](MODEL_DEPLOYMENT_GUIDE.md)), awaiting manual Render Blueprint connection. **Public URL**: *(Pending deployment — `https://creditwise-ui.onrender.com`)*
 
 > **Academic Prototype Disclaimer**
 > CreditWise is a college Major Project prototype. All predictions are estimates
@@ -84,7 +84,7 @@ streamlit run app/app.py
 uvicorn src.api:app --reload --port 8000
 ```
 
-#### 5. Run automated test suite (69 tests, 85.15% `src/` coverage — works from a clean clone)
+#### 5. Run automated test suite (74 tests, 85.90% `src/` coverage — works from a clean clone)
 
 ```bash
 # Uses synthetic 2,000-row session models in conftest.py if data/raw/ and models/ are absent
@@ -211,7 +211,7 @@ CreditWise/
 │
 ├── src/                         ← Production Python backend & REST API
 │   ├── api.py                   ← FastAPI REST microservice
-│   ├── bootstrap.py             ← Clean-clone synthetic fallback / release download
+│   ├── bootstrap.py             ← Production/dev startup model loader & verifier
 │   ├── calibration.py           ← Platt & Isotonic probability calibration
 │   ├── config.py                ← Central system configurations
 │   ├── conformal.py             ← Split-conformal prediction intervals
@@ -225,6 +225,7 @@ CreditWise/
 │   ├── feature_engineering.py   ← 7 domain derived features
 │   ├── monitoring.py            ← SQLite prediction logging & PSI drift detection
 │   ├── narrative.py             ← Plain-English underwriter narrative
+│   ├── package_bundle.py        ← Packages compact production ZIP + SHA-256 checksum
 │   ├── pdf_generator.py         ← Automated PDF Credit Audit Dossier
 │   ├── post_train_analysis.py   ← Calibration, SHAP & fairness pipeline
 │   ├── predict.py               ← Single & batch inference
@@ -232,10 +233,11 @@ CreditWise/
 │   ├── scorecard.py             ← WoE/IV, points scorecard, PSI & monotonic XGBoost
 │   └── train.py                 ← Model training pipeline
 │
-├── tests/                       ← Automated test suite (69 tests, 85.15% coverage)
+├── tests/                       ← Automated test suite (74 tests, 85.90% coverage)
 │   ├── test_api.py              ← REST API endpoint tests
 │   ├── test_core_coverage.py    ← Calibration, data, fairness, evaluate, EDA & post-train tests
 │   ├── test_datasets_and_registry.py ← German Credit & model registry/promotion tests
+│   ├── test_deployment_readiness.py  ← Render production safety, bundle ZIP & Scenarios A–E
 │   ├── test_fairness_and_decision.py ← Cost-threshold & fairness audit tests
 │   ├── test_monitoring_and_mlops.py  ← SQLite logging, PSI drift & Optuna/MLflow tests
 │   ├── test_new_features.py     ← Recourse, narrative & PDF tests
@@ -243,9 +245,12 @@ CreditWise/
 │   └── test_scorecard.py        ← WoE/IV, PSI & monotonicity tests
 │
 ├── conftest.py                  ← Pytest session fixture (synthetic CI models)
+├── DEPLOYMENT_GUIDE.md          ← Step-by-step Render production deployment guide
 ├── Dockerfile                   ← Multi-stage non-root Docker build with HEALTHCHECK
 ├── docker-compose.yml           ← Multi-container orchestration with shared volumes
+├── .env.example                 ← Safe environment variable template
 ├── LICENSE                      ← MIT License
+├── MODEL_DEPLOYMENT_GUIDE.md    ← Model bundle packaging & SHA-256 verification guide
 ├── README.md                    ← Project overview & quick start
 ├── render.yaml                  ← Render free-tier Docker Blueprint
 ├── requirements.txt             ← Runtime Python dependencies
@@ -361,16 +366,16 @@ Measured locally with **Locust 2.48.0** (20 concurrent users, 15s headless run a
 
 ### 4. Containerization & Free-Tier Deployment
 - **Docker**: Multi-stage, non-root (`creditwise` user) `Dockerfile` with `docker/entrypoint.sh` (`python -m src.bootstrap`), adaptive `HEALTHCHECK`, and shared `./models` & `./reports` volumes in `docker-compose.yml`.
-- **Clean-Clone Bootstrapping**:
+- **Clean-Clone Bootstrapping & Production Safety**:
   - `models/.gitkeep` and `reports/.gitkeep` keep empty directories in git so `docker build` succeeds from a clean clone.
-  - At container startup, `python -m src.bootstrap` checks `CREDITWISE_MODELS_DIR`: if no trained artefacts exist and `CREDITWISE_MODEL_URL` is unset, it trains a lightweight synthetic demo fallback model (logged clearly as a demo fallback).
-- **Shipping Real Trained Artefacts (Production)**:
-  1. **GitHub Release Asset (Recommended)**: Package `models/*.joblib` and `models/*.json` into a `.zip` or `.tar.gz` release asset, attach it to a GitHub Release, and set `CREDITWISE_MODEL_URL` (plus optional `CREDITWISE_MODEL_SHA256` for SHA-256 verification) in `render.yaml` / Docker env vars.
-  2. **Git LFS**: Alternatively, track `models/*.joblib` via `git lfs track "models/*.joblib"` before building/pushing to Hugging Face Spaces or Render.
+  - At container startup, `python -m src.bootstrap` checks `CREDITWISE_ENV`:
+    - In `production` (`CREDITWISE_ENV=production`), real trained artefacts (`best_model.joblib`, `preprocessing_pipeline.joblib`, `feature_list.json`, `model_metadata.json`) are required and verified via smoke inference; synthetic fallback is forbidden.
+    - In `development`, a lightweight synthetic fallback model is generated if no trained artefacts exist.
+- **Shipping Real Trained Artefacts (Recommended)**:
+  1. Run `python -m src.package_bundle` locally to build a compact `3.14 MB` ZIP (excluding intermediate `all_models.joblib`) and print `CREDITWISE_MODEL_SHA256`.
+  2. Attach `dist/creditwise_model_bundle.zip` to a GitHub Release and configure `CREDITWISE_MODEL_URL` + `CREDITWISE_MODEL_SHA256` on Render. See [MODEL_DEPLOYMENT_GUIDE.md](MODEL_DEPLOYMENT_GUIDE.md).
+- **Render Blueprint Deployment**: See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) and `render.yaml` (`creditwise-ui` on `/_stcore/health` and `creditwise-api` on `/health`, dynamic `$PORT`, `/tmp/monitoring.db` ephemeral storage).
 - **CI/CD**: `.github/workflows/docker.yml` builds the image from a clean checkout, starts the API, verifies `/health` and `/predict` (`HTTP 200`, `risk_probability` in `[0, 1]`), and pushes to `ghcr.io` on `v*` tags.
-- **Render / Hugging Face Spaces**:
-  - **Render**: Connect your GitHub repo on Render → **New Blueprint** → select `render.yaml` (free-tier Docker services `creditwise-api` on `/health` and `creditwise-ui` on `/_stcore/health`). Optionally set `CREDITWISE_MODEL_URL` + `CREDITWISE_MODEL_SHA256` to load the real Kaggle-trained bundle instead of the synthetic demo fallback.
-  - **Hugging Face Spaces**: Create a new **Docker** Space, push the repository (with `CMD ["streamlit", "run", "app/app.py", "--server.port=7860", "--server.address=0.0.0.0"]` or `PORT=7860`), and set `CREDITWISE_MODEL_URL` in Space Secrets/Variables.
 
 ---
 
