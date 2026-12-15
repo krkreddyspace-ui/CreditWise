@@ -50,7 +50,15 @@
 - `30-60` (`n = 18,567`, default rate `7.97%`): Recall `0.4115`, Selection Rate `0.0742`, ROC-AUC `0.8495`
 - `Under 30` (`n = 1,781`, default rate `11.90%`): Recall `0.4387`, Selection Rate `0.1213`, ROC-AUC `0.8390`
 
+### Age-Ablation Decision
+The primary serving model **retains `age` and `credit_line_density` (17 features)** because:
+1. It preserves peak ranking discrimination (`0.8620` vs `0.8605` Test ROC-AUC) and monotonic age-risk interpretability.
+2. In this academic prototype, `age` is audited transparently post-hoc (`fairness_age_group.png` and `age_ablation_comparison.csv`) and the 15-feature no-age model is documented as an explicit fairness/accuracy trade-off (`EO Diff` drops `0.1258 → 0.0748` at `-0.0015` AUC). Any real-world regulated deployment would need jurisdiction-specific legal review (e.g., ECOA / fair-lending rules) before including age.
+
 ## Ethical Considerations & Limitations
-1. **Historical & Sampling Bias**: Data originates from 2011; historical lending practices and economic conditions may reflect demographic disparities.
-2. **Fairness Trade-offs**: Demographic parity (`ThresholdOptimizer`) reduces DP difference (`0.0998 → 0.0048`) while increasing Equal Opportunity difference (`0.1258 → 0.1808`) and lowering positive recall for younger borrowers.
-3. **Recourse Caveats**: Counterfactual recourse scenarios are constrained mathematical searches over mutable features (`age` and `NumberOfDependents` are immutable) and do not guarantee real-world credit approval.
+1. **2011 Kaggle Data**: Give Me Some Credit was collected in 2011 and does not reflect post-2011 digital lending, current macroeconomic regimes, or non-US borrower populations (such as Indian lending / CIBIL).
+2. **Not a Real Lender / Not for Real Credit Decisions**: CreditWise is an academic decision-support prototype and must NOT be used for real-world underwriting or automated credit approval/denial.
+3. **Cost Thresholds Use Assumed Unit Economics**: The `0.05 / 0.20` cost-optimized thresholds depend entirely on illustrative assumptions (`$10,000` loan, `12%` margin, `60%` LGD, `$150` review cost) in `src/config.py`.
+4. **Fairness Criteria Conflict (Impossibility Result)**: Fairlearn `ThresholdOptimizer` reduces Demographic Parity difference (`0.0998 → 0.0048`) while increasing Equal Opportunity difference (`0.1258 → 0.1808`); satisfying all group fairness definitions simultaneously is mathematically impossible when base rates differ.
+5. **Small German Credit Sample**: The secondary UCI Statlog German Credit benchmark (`1,000` rows, `200` test rows) exhibits wide bootstrap confidence intervals (`[0.7139, 0.8532]`) and conflates sex and marital status in `personal_status_sex` (`A91–A95`).
+6. **Recourse & Explainability Caveats**: SHAP explains model associations, not causation; counterfactual recourse searches mutable inputs (`age` and `NumberOfDependents` are immutable) and does not guarantee real-world credit approval.

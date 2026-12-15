@@ -45,6 +45,7 @@ logger = logging.getLogger(__name__)
 # Calibration
 # ---------------------------------------------------------------------------
 
+
 def calibrate_model(
     model,
     X_val: np.ndarray,
@@ -117,7 +118,7 @@ def compare_calibration(
     brier_cal = float(brier_score_loss(y_test, prob_cal))
     ll_raw = float(log_loss(y_test, prob_raw))
     ll_cal = float(log_loss(y_test, prob_cal))
-    improvement = brier_raw - brier_cal   # positive = calibration helped
+    improvement = brier_raw - brier_cal  # positive = calibration helped
 
     if improvement > 0.001:
         conclusion = (

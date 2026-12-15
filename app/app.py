@@ -106,15 +106,17 @@ st.set_page_config(
     page_title="CreditWise — AI Credit Risk Intelligence",
     page_icon="💳",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded",
 )
+
 
 # Load Custom Superdesign CSS
 def load_superdesign_css():
     css_path = REPO_ROOT / "app" / "styles" / "theme.css"
     if css_path.exists():
-        with open(css_path, "r", encoding="utf-8") as f:
+        with open(css_path, encoding="utf-8") as f:
             st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
+
 
 load_superdesign_css()
 
@@ -134,8 +136,9 @@ def get_cached_shap_background():
     if bg_path.exists():
         try:
             import joblib
+
             return joblib.load(bg_path)
-        except Exception as e:
+        except (OSError, ValueError, RuntimeError, AttributeError) as e:
             logger.warning("Failed to load SHAP background: %s", e)
     return None
 
@@ -154,7 +157,7 @@ def get_cached_json(path_str: str):
     """Loads a JSON artefact safely."""
     p = Path(path_str)
     if p.exists():
-        with open(p, "r", encoding="utf-8") as f:
+        with open(p, encoding="utf-8") as f:
             return json.load(f)
     return None
 
@@ -180,7 +183,7 @@ def get_cached_scorecard():
     if p.exists():
         try:
             return _load_scorecard_by_mtime(str(p), p.stat().st_mtime)
-        except Exception as e:
+        except (OSError, ValueError, RuntimeError, AttributeError) as e:
             logger.warning("Failed to load scorecard: %s", e)
     return None
 
@@ -196,7 +199,7 @@ try:
     metadata = artefacts.get("metadata", {})
     risk_thresholds = RISK_THRESHOLDS
     background_df = get_cached_shap_background()
-except Exception as e:
+except (OSError, ValueError, RuntimeError) as e:
     st.error(f"Error loading system artifacts: {e}")
     st.stop()
 
@@ -210,7 +213,7 @@ if selected_page == "📊 Overview":
     render_page_header(
         title="Credit Intelligence Dashboard",
         subtitle="Explainable AI-powered credit risk assessment and real-time decision support framework.",
-        tag="EXPLAINABLE AI FRAMEWORK"
+        tag="EXPLAINABLE AI FRAMEWORK",
     )
 
     render_pipeline_flow()
@@ -229,11 +232,17 @@ if selected_page == "📊 Overview":
     with col1:
         render_metric_card("Dataset Size", f"{dataset_sz:,}", "Cleaned GiveMeSomeCredit records", "#1f2937")
     with col2:
-        render_metric_card("Model Features", f"{n_feats} Features", "10 raw inputs + 7 engineered ratios", "#1f2937")
+        render_metric_card(
+            "Model Features", f"{n_feats} Features", "10 raw inputs + 7 engineered ratios", "#1f2937"
+        )
     with col3:
-        render_metric_card("Evaluated Models", f"{n_models} Algorithms", "LR, Random Forest, XGBoost, LightGBM", "#1f2937")
+        render_metric_card(
+            "Evaluated Models", f"{n_models} Algorithms", "LR, Random Forest, XGBoost, LightGBM", "#1f2937"
+        )
     with col4:
-        render_metric_card("Selected Test ROC-AUC", f"{best_auc:.4f}", f"{best_name} (Isotonic Calibrated)", "#2563eb")
+        render_metric_card(
+            "Selected Test ROC-AUC", f"{best_auc:.4f}", f"{best_name} (Isotonic Calibrated)", "#2563eb"
+        )
 
     st.markdown("<div style='margin-top: 1.5rem;'></div>", unsafe_allow_html=True)
 
@@ -251,7 +260,7 @@ if selected_page == "📊 Overview":
                         XGBoost achieved peak discrimination performance and was post-calibrated using Isotonic Regression.
                     </div>
                 """,
-                unsafe_allow_html=True
+                unsafe_allow_html=True,
             )
             fig_bar = create_model_comparison_bar_chart(df_results, "ROC-AUC")
             st.plotly_chart(fig_bar, use_container_width=True, theme=None)
@@ -264,12 +273,12 @@ if selected_page == "📊 Overview":
                     <div class="cw-card-header">📊 Model Evaluation Matrix (Test Set)</div>
                     <div class="cw-card-subtitle">Real metrics measured on held-out {test_sz:,} records.</div>
                 """,
-                unsafe_allow_html=True
+                unsafe_allow_html=True,
             )
             st.dataframe(
                 df_results[["Model", "ROC-AUC", "PR-AUC", "F1", "Brier Score"]],
                 use_container_width=True,
-                hide_index=True
+                hide_index=True,
             )
             st.markdown(
                 """
@@ -278,7 +287,7 @@ if selected_page == "📊 Overview":
                 </div>
                 </div>
                 """,
-                unsafe_allow_html=True
+                unsafe_allow_html=True,
             )
 
 
@@ -287,7 +296,7 @@ elif selected_page == "🎯 Risk Assessment":
     render_page_header(
         title="Credit Risk Assessment",
         subtitle="Evaluate an applicant's estimated probability of serious credit default using the calibrated machine learning pipeline.",
-        tag="APPLICANT EVALUATION"
+        tag="APPLICANT EVALUATION",
     )
 
     # 1. Full-width balanced Applicant Financial Profile container
@@ -297,7 +306,7 @@ elif selected_page == "🎯 Risk Assessment":
             <div class="cw-card-header">📋 Applicant Financial Profile</div>
             <div class="cw-card-subtitle">Configure applicant credit history, debt exposure, and financial parameters across all risk dimensions.</div>
         """,
-        unsafe_allow_html=True
+        unsafe_allow_html=True,
     )
 
     with st.form("risk_assessment_form"):
@@ -306,22 +315,24 @@ elif selected_page == "🎯 Risk Assessment":
             st.markdown("##### 💳 Utilization & Income")
             revolving_util = st.number_input(
                 "Revolving Utilization Ratio",
-                min_value=0.0, max_value=50.0, value=0.32, step=0.01,
-                help="Total balance on credit cards divided by credit limit"
+                min_value=0.0,
+                max_value=50.0,
+                value=0.32,
+                step=0.01,
+                help="Total balance on credit cards divided by credit limit",
             )
             monthly_income = st.number_input(
-                "Monthly Income ($)",
-                min_value=0.0, max_value=500000.0, value=5500.0, step=100.0
+                "Monthly Income ($)", min_value=0.0, max_value=500000.0, value=5500.0, step=100.0
             )
             debt_ratio = st.number_input(
                 "Debt Ratio",
-                min_value=0.0, max_value=50.0, value=0.35, step=0.01,
-                help="Monthly debt payments divided by gross monthly income"
+                min_value=0.0,
+                max_value=50.0,
+                value=0.35,
+                step=0.01,
+                help="Monthly debt payments divided by gross monthly income",
             )
-            age = st.number_input(
-                "Applicant Age (Years)",
-                min_value=18, max_value=110, value=45, step=1
-            )
+            age = st.number_input("Applicant Age (Years)", min_value=18, max_value=110, value=45, step=1)
 
         with col_input_2:
             st.markdown("##### ⚠️ Delinquency History")
@@ -334,7 +345,7 @@ elif selected_page == "🎯 Risk Assessment":
                     💡 <strong>Past Delinquencies</strong> are strong non-linear risk escalators in the XGBoost credit model.
                 </div>
                 """,
-                unsafe_allow_html=True
+                unsafe_allow_html=True,
             )
 
         with col_input_3:
@@ -348,11 +359,13 @@ elif selected_page == "🎯 Risk Assessment":
                     📊 <strong>Interaction Features</strong> (Debt-to-Income, Income-Per-Dependent) are automatically calculated.
                 </div>
                 """,
-                unsafe_allow_html=True
+                unsafe_allow_html=True,
             )
 
         st.markdown("<div style='margin-top: 0.6rem;'></div>", unsafe_allow_html=True)
-        submit_button = st.form_submit_button("🔍 Assess Credit Risk & Run Explainable AI Pipeline", type="primary", use_container_width=True)
+        submit_button = st.form_submit_button(
+            "🔍 Assess Credit Risk & Run Explainable AI Pipeline", type="primary", use_container_width=True
+        )
 
     st.markdown("</div>", unsafe_allow_html=True)
 
@@ -367,7 +380,7 @@ elif selected_page == "🎯 Risk Assessment":
         "NumberOfTimes90DaysLate": past_due_90,
         "NumberRealEstateLoansOrLines": real_estate_loans,
         "NumberOfTime60-89DaysPastDueNotWorse": past_due_60_89,
-        "NumberOfDependents": dependents
+        "NumberOfDependents": dependents,
     }
 
     try:
@@ -381,26 +394,31 @@ elif selected_page == "🎯 Risk Assessment":
             rec, support = (
                 "Low Estimated Delinquency Risk",
                 "Estimated probability is below the 30.0% Low Risk threshold. "
-                "Decision-support estimate only — not a loan approval decision."
+                "Decision-support estimate only — not a loan approval decision.",
             )
         elif "medium" in risk_cat.lower() or "moderate" in risk_cat.lower():
             rec, support = (
                 "Moderate Estimated Delinquency Risk",
                 "Estimated probability falls between 30.0% and 60.0% (Moderate Risk). "
-                "Manual underwriter review recommended — not a lending decision."
+                "Manual underwriter review recommended — not a lending decision.",
             )
         else:
             rec, support = (
                 "High Estimated Delinquency Risk",
                 "Estimated probability is at or above the 60.0% High Risk threshold. "
-                "Enhanced human review recommended — not an automated loan rejection."
+                "Enhanced human review recommended — not an automated loan rejection.",
             )
 
         cal_meta = get_cached_json(str(CALIBRATION_RESULTS_FILE)) or {}
         selected_model_name = metadata.get("best_model_name", "XGBoost")
-        is_calibrated_flag = bool(cal_meta.get("calibration_applied", False) and CALIBRATED_MODEL_FILE.exists())
-        cal_method_label = cal_meta.get("best_method", "isotonic").capitalize() if is_calibrated_flag else "Uncalibrated"
+        is_calibrated_flag = bool(
+            cal_meta.get("calibration_applied", False) and CALIBRATED_MODEL_FILE.exists()
+        )
+        cal_method_label = (
+            cal_meta.get("best_method", "isotonic").capitalize() if is_calibrated_flag else "Uncalibrated"
+        )
         import datetime as _dt
+
         assessment_ts = _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
         # Compute Local SHAP Explanation
@@ -410,18 +428,20 @@ elif selected_page == "🎯 Risk Assessment":
             bg_sample = background_df.values if hasattr(background_df, "values") else background_df
             shap_res = explain_single(model, validated_input, pipeline, feature_list, bg_sample)
             local_shap = shap_res.get("shap_values", {})
-        except Exception as ex_shap:
+        except (ValueError, RuntimeError, TypeError) as ex_shap:
             logger.warning("Local SHAP error: %s", ex_shap)
 
         # AI Underwriter Narrative
         narrative = generate_executive_narrative(
-            validated_input,
-            {"probability": prob, "risk_category": risk_cat},
-            shap_contributions=local_shap
+            validated_input, {"probability": prob, "risk_category": risk_cat}, shap_contributions=local_shap
         )
 
-        strengths_html = "".join([f"<li style='margin-bottom: 0.3rem;'>{s}</li>" for s in narrative["key_strengths"]])
-        drivers_html = "".join([f"<li style='margin-bottom: 0.3rem;'>{d}</li>" for d in narrative["key_risk_drivers"]])
+        strengths_html = "".join(
+            [f"<li style='margin-bottom: 0.3rem;'>{s}</li>" for s in narrative["key_strengths"]]
+        )
+        drivers_html = "".join(
+            [f"<li style='margin-bottom: 0.3rem;'>{d}</li>" for d in narrative["key_risk_drivers"]]
+        )
 
         # Actionable Counterfactual Recourse
         recourse = generate_counterfactual_recourse(model, validated_input, pipeline)
@@ -462,29 +482,29 @@ elif selected_page == "🎯 Risk Assessment":
                         🤖 AI Underwriter Executive Assessment
                     </div>
                     <div style="font-size: 0.95rem; font-weight: 700; color: var(--cw-text); margin-bottom: 0.5rem;">
-                        {narrative['executive_headline']}
+                        {narrative["executive_headline"]}
                     </div>
                     <div style="font-size: 0.84rem; color: var(--cw-text); line-height: 1.5; margin-bottom: 0.8rem;">
-                        {narrative['plain_english_summary']}
+                        {narrative["plain_english_summary"]}
                     </div>
                 </div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; font-size: 0.78rem; background: var(--cw-subtle); padding: 0.85rem; border-radius: 8px; border: 1px solid var(--cw-border); margin-top: 0.5rem;">
                     <div>
                         <div style="color: #16A34A; font-weight: 700; margin-bottom: 0.3rem;">🟢 Key Stabilizing Strengths:</div>
                         <ul style="padding-left: 1rem; margin: 0; color: var(--cw-muted);">
-                            {strengths_html if strengths_html else '<li>Baseline financial stability maintained.</li>'}
+                            {strengths_html if strengths_html else "<li>Baseline financial stability maintained.</li>"}
                         </ul>
                     </div>
                     <div>
                         <div style="color: #DC2626; font-weight: 700; margin-bottom: 0.3rem;">🔴 Primary Risk Escalators:</div>
                         <ul style="padding-left: 1rem; margin: 0; color: var(--cw-muted);">
-                            {drivers_html if drivers_html else '<li>No elevated risk drivers detected.</li>'}
+                            {drivers_html if drivers_html else "<li>No elevated risk drivers detected.</li>"}
                         </ul>
                     </div>
                 </div>
             </div>
             """,
-            unsafe_allow_html=True
+            unsafe_allow_html=True,
         )
 
         # -------------------------------------------------------------
@@ -498,30 +518,32 @@ elif selected_page == "🎯 Risk Assessment":
                     '<span style="color: var(--cw-primary); font-weight: 800;">➔</span>'
                     f'<div><strong style="color: var(--cw-text);">{s.get("feature", "")}:</strong> {s.get("action", "")} '
                     f'<span style="display: inline-block; font-size: 0.7rem; background: var(--cw-badge-tag-bg); color: var(--cw-badge-tag-text); padding: 1px 6px; border-radius: 9999px; margin-left: 4px;">{s.get("impact", "")}</span>'
-                    '</div></div>'
+                    "</div></div>"
                 )
 
-            recourse_status_lbl = "Reaches Low Risk" if recourse.get("is_recourse_found") else "Partial Reduction"
+            recourse_status_lbl = (
+                "Reaches Low Risk" if recourse.get("is_recourse_found") else "Partial Reduction"
+            )
             recourse_html = (
                 '<div style="background-color: var(--cw-card); border: 1.5px solid var(--cw-primary); border-radius: 12px; padding: 1.35rem 1.5rem; margin-top: 1rem; box-shadow: var(--cw-shadow);">'
                 '<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.6rem;">'
                 '<span style="font-size: 0.78rem; font-weight: 800; color: var(--cw-primary); text-transform: uppercase; letter-spacing: 0.05em;">'
-                '🚀 Hypothetical Risk-Reduction Scenario (Algorithmic Recourse)'
-                '</span>'
+                "🚀 Hypothetical Risk-Reduction Scenario (Algorithmic Recourse)"
+                "</span>"
                 '<span class="cw-mono" style="font-size: 0.72rem; background: var(--cw-primary); color: #fff; padding: 2px 10px; border-radius: 9999px; font-weight: 700;">'
-                'Target Ceiling: &lt; 28.0%'
-                '</span></div>'
+                "Target Ceiling: &lt; 28.0%"
+                "</span></div>"
                 '<div style="font-size: 0.84rem; color: var(--cw-muted); margin-bottom: 0.8rem;">'
-                'Hypothetical changes to mutable financial attributes that could lower the model\'s predicted risk (immutable attributes like age are never altered):'
-                '</div>'
+                "Hypothetical changes to mutable financial attributes that could lower the model's predicted risk (immutable attributes like age are never altered):"
+                "</div>"
                 f'<div style="background: var(--cw-subtle); padding: 0.85rem; border-radius: 8px; border: 1px solid var(--cw-border); margin-bottom: 0.8rem;">{steps_html}</div>'
                 '<div style="display: flex; justify-content: space-between; align-items: center; background: var(--cw-success-bg); border: 1px solid rgba(22,163,74,0.35); padding: 0.6rem 1rem; border-radius: 8px;">'
                 '<span style="font-size: 0.8rem; color: var(--cw-success-text); font-weight: 600;">Hypothetical Post-Recourse Risk:</span>'
                 f'<span class="cw-mono" style="font-size: 1.05rem; color: var(--cw-success-text); font-weight: 800;">{recourse["counterfactual_probability_pct"]:.1f}% ({recourse_status_lbl})</span>'
-                '</div>'
+                "</div>"
                 '<div style="font-size: 0.72rem; color: var(--cw-muted); margin-top: 0.5rem;">'
-                '⚠️ This is a hypothetical model-based scenario, not a financial recommendation or a guarantee of an improved real-world credit outcome.'
-                '</div></div>'
+                "⚠️ This is a hypothetical model-based scenario, not a financial recommendation or a guarantee of an improved real-world credit outcome."
+                "</div></div>"
             )
             st.markdown(recourse_html, unsafe_allow_html=True)
 
@@ -530,10 +552,14 @@ elif selected_page == "🎯 Risk Assessment":
         # -------------------------------------------------------------
         if local_shap:
             with st.expander("📊 Individual SHAP Waterfall Plot (Base Value → Model Output)", expanded=True):
-                wf_fig = create_waterfall_figure(shap_res, validated_input, title=f"SHAP Waterfall — {selected_model_name} Base Model")
+                wf_fig = create_waterfall_figure(
+                    shap_res, validated_input, title=f"SHAP Waterfall — {selected_model_name} Base Model"
+                )
                 st.pyplot(wf_fig, use_container_width=True)
                 plt.close(wf_fig)
-            render_local_shap_explanation(local_shap, validated_input, output_space=shap_res.get("output_space", "log-odds (margin)"))
+            render_local_shap_explanation(
+                local_shap, validated_input, output_space=shap_res.get("output_space", "log-odds (margin)")
+            )
 
         # -------------------------------------------------------------
         # ROW 4B: CREDITWISE SCORECARD & INFORMATION VALUE (IV)
@@ -545,11 +571,23 @@ elif selected_page == "🎯 Risk Assessment":
                 sc_out = scorecard_obj.score_single(validated_input)
                 c_sc1, c_sc2, c_sc3 = st.columns(3)
                 with c_sc1:
-                    render_metric_card("Applicant Scorecard Score", f"{sc_out['score']:.0f}", "Base 600 | PDO 20 | Odds 50:1", "#2563EB")
+                    render_metric_card(
+                        "Applicant Scorecard Score",
+                        f"{sc_out['score']:.0f}",
+                        "Base 600 | PDO 20 | Odds 50:1",
+                        "#2563EB",
+                    )
                 with c_sc2:
-                    render_metric_card("Base Points", f"{sc_out['base_points']:.1f}", "Intercept offset", "var(--cw-border)")
+                    render_metric_card(
+                        "Base Points", f"{sc_out['base_points']:.1f}", "Intercept offset", "var(--cw-border)"
+                    )
                 with c_sc3:
-                    render_metric_card("Scorecard Default Prob", f"{sc_out['prob_default']*100:.2f}%", "Logistic regression on WoE", "var(--cw-border)")
+                    render_metric_card(
+                        "Scorecard Default Prob",
+                        f"{sc_out['prob_default'] * 100:.2f}%",
+                        "Logistic regression on WoE",
+                        "var(--cw-border)",
+                    )
                 pts_df = pd.DataFrame(
                     [{"Feature": k, "Points Contribution": v} for k, v in sc_out["feature_points"].items()]
                 ).sort_values("Points Contribution", ascending=True)
@@ -579,9 +617,9 @@ elif selected_page == "🎯 Risk Assessment":
         st.download_button(
             label="📄 Download Institutional Loan Audit Dossier (PDF)",
             data=pdf_bytes,
-            file_name=f"CreditWise_Loan_Dossier_APP_{int(prob*10000)}.pdf",
+            file_name=f"CreditWise_Loan_Dossier_APP_{int(prob * 10000)}.pdf",
             mime="application/pdf",
-            use_container_width=True
+            use_container_width=True,
         )
 
     except Exception as err:
@@ -589,16 +627,17 @@ elif selected_page == "🎯 Risk Assessment":
         logger.error("Evaluation error: %s", err, exc_info=True)
 
 
-
 # PAGE 3: PORTFOLIO BATCH STUDIO
 elif selected_page == "📁 Portfolio Batch Studio":
     render_page_header(
         title="Portfolio Batch Assessment Studio",
         subtitle="High-throughput portfolio risk scoring, portfolio expected loss analytics, and enriched data exports.",
-        tag="PORTFOLIO INTELLIGENCE"
+        tag="PORTFOLIO INTELLIGENCE",
     )
 
-    tab_upload, tab_sample = st.tabs(["📤 Upload Portfolio CSV", "📂 Load Preloaded Test Portfolio (250 Records)"])
+    tab_upload, tab_sample = st.tabs(
+        ["📤 Upload Portfolio CSV", "📂 Load Preloaded Test Portfolio (250 Records)"]
+    )
 
     df_batch_input = None
 
@@ -609,7 +648,7 @@ elif selected_page == "📁 Portfolio Batch Studio":
                 <div class="cw-card-header">📤 Bulk Applicant CSV Ingestion</div>
                 <div class="cw-card-subtitle">Upload a CSV file containing applicant financial features matching the dataset schema.</div>
             """,
-            unsafe_allow_html=True
+            unsafe_allow_html=True,
         )
         uploaded_file = st.file_uploader("Choose a CSV file", type=["csv"], key="portfolio_csv_uploader")
         if uploaded_file is not None:
@@ -624,29 +663,33 @@ elif selected_page == "📁 Portfolio Batch Studio":
                     else:
                         df_batch_input = df_tmp
                         st.success(f"Successfully loaded {len(df_batch_input):,} applicant records.")
-            except Exception as e:
+            except (OSError, ValueError, KeyError) as e:
                 st.error(f"Error reading CSV: {e}")
         st.markdown("</div>", unsafe_allow_html=True)
 
         # Template Download
-        sample_template = pd.DataFrame([{
-            "RevolvingUtilizationOfUnsecuredLines": 0.25,
-            "age": 42,
-            "NumberOfTime30-59DaysPastDueNotWorse": 0,
-            "DebtRatio": 0.30,
-            "MonthlyIncome": 6000.0,
-            "NumberOfOpenCreditLinesAndLoans": 8,
-            "NumberOfTimes90DaysLate": 0,
-            "NumberRealEstateLoansOrLines": 1,
-            "NumberOfTime60-89DaysPastDueNotWorse": 0,
-            "NumberOfDependents": 1
-        }])
-        csv_template = sample_template.to_csv(index=False).encode('utf-8')
+        sample_template = pd.DataFrame(
+            [
+                {
+                    "RevolvingUtilizationOfUnsecuredLines": 0.25,
+                    "age": 42,
+                    "NumberOfTime30-59DaysPastDueNotWorse": 0,
+                    "DebtRatio": 0.30,
+                    "MonthlyIncome": 6000.0,
+                    "NumberOfOpenCreditLinesAndLoans": 8,
+                    "NumberOfTimes90DaysLate": 0,
+                    "NumberRealEstateLoansOrLines": 1,
+                    "NumberOfTime60-89DaysPastDueNotWorse": 0,
+                    "NumberOfDependents": 1,
+                }
+            ]
+        )
+        csv_template = sample_template.to_csv(index=False).encode("utf-8")
         st.download_button(
             label="📥 Download Sample Batch Template (CSV)",
             data=csv_template,
             file_name="creditwise_batch_template.csv",
-            mime="text/csv"
+            mime="text/csv",
         )
 
     with tab_sample:
@@ -657,12 +700,16 @@ elif selected_page == "📁 Portfolio Batch Studio":
             sample_data = {
                 "RevolvingUtilizationOfUnsecuredLines": np.clip(rng.exponential(0.35, n_samples), 0.01, 2.5),
                 "age": rng.integers(21, 78, n_samples),
-                "NumberOfTime30-59DaysPastDueNotWorse": rng.choice([0, 1, 2, 3], size=n_samples, p=[0.75, 0.15, 0.07, 0.03]),
+                "NumberOfTime30-59DaysPastDueNotWorse": rng.choice(
+                    [0, 1, 2, 3], size=n_samples, p=[0.75, 0.15, 0.07, 0.03]
+                ),
                 "DebtRatio": np.clip(rng.exponential(0.38, n_samples), 0.05, 3.0),
                 "MonthlyIncome": rng.integers(2200, 18500, n_samples),
                 "NumberOfOpenCreditLinesAndLoans": rng.integers(2, 22, n_samples),
                 "NumberOfTimes90DaysLate": rng.choice([0, 1, 2], size=n_samples, p=[0.88, 0.09, 0.03]),
-                "NumberRealEstateLoansOrLines": rng.choice([0, 1, 2, 3], size=n_samples, p=[0.40, 0.42, 0.14, 0.04]),
+                "NumberRealEstateLoansOrLines": rng.choice(
+                    [0, 1, 2, 3], size=n_samples, p=[0.40, 0.42, 0.14, 0.04]
+                ),
                 "NumberOfTime60-89DaysPastDueNotWorse": rng.choice([0, 1], size=n_samples, p=[0.92, 0.08]),
                 "NumberOfDependents": rng.choice([0, 1, 2, 3], size=n_samples, p=[0.50, 0.25, 0.18, 0.07]),
             }
@@ -684,18 +731,22 @@ elif selected_page == "📁 Portfolio Batch Studio":
                     p_val = p_res["probability"]
                     r_cat = p_res["risk_category"]
 
-                    scored_rows.append({
-                        "Applicant_ID": f"APP-{idx+1:04d}",
-                        "Default_Probability": round(p_val, 4),
-                        "Default_Risk_Pct": round(p_val * 100, 2),
-                        "Risk_Category": r_cat.capitalize(),
-                        "Age": r.get("age"),
-                        "Monthly_Income": r.get("MonthlyIncome"),
-                        "Utilization_Pct": round(float(r.get("RevolvingUtilizationOfUnsecuredLines", 0))*100, 1),
-                        "Debt_Ratio": round(float(r.get("DebtRatio", 0)), 2),
-                        "Late_90d": r.get("NumberOfTimes90DaysLate", 0)
-                    })
-                except Exception:
+                    scored_rows.append(
+                        {
+                            "Applicant_ID": f"APP-{idx + 1:04d}",
+                            "Default_Probability": round(p_val, 4),
+                            "Default_Risk_Pct": round(p_val * 100, 2),
+                            "Risk_Category": r_cat.capitalize(),
+                            "Age": r.get("age"),
+                            "Monthly_Income": r.get("MonthlyIncome"),
+                            "Utilization_Pct": round(
+                                float(r.get("RevolvingUtilizationOfUnsecuredLines", 0)) * 100, 1
+                            ),
+                            "Debt_Ratio": round(float(r.get("DebtRatio", 0)), 2),
+                            "Late_90d": r.get("NumberOfTimes90DaysLate", 0),
+                        }
+                    )
+                except (ValueError, TypeError, KeyError):
                     pass
 
             df_scored = pd.DataFrame(scored_rows)
@@ -704,7 +755,9 @@ elif selected_page == "📁 Portfolio Batch Studio":
             # Portfolio KPI Metrics
             n_total = len(df_scored)
             avg_risk = df_scored["Default_Probability"].mean() * 100.0
-            expected_loss_rate = df_scored["Default_Probability"].mean() * 0.45 * 100.0 # Standard 45% Loss Given Default
+            expected_loss_rate = (
+                df_scored["Default_Probability"].mean() * 0.45 * 100.0
+            )  # Standard 45% Loss Given Default
             high_risk_cnt = (df_scored["Risk_Category"] == "High").sum()
             high_risk_share = (high_risk_cnt / n_total) * 100.0
 
@@ -713,11 +766,20 @@ elif selected_page == "📁 Portfolio Batch Studio":
             with k1:
                 render_metric_card("Portfolio Volume", f"{n_total:,}", "Total loans processed", "#3b82f6")
             with k2:
-                render_metric_card("Average Default Risk", f"{avg_risk:.2f}%", "Mean portfolio probability", "#10b981")
+                render_metric_card(
+                    "Average Default Risk", f"{avg_risk:.2f}%", "Mean portfolio probability", "#10b981"
+                )
             with k3:
-                render_metric_card("Expected Loss Rate", f"{expected_loss_rate:.2f}%", "Assuming 45% LGD", "#f59e0b")
+                render_metric_card(
+                    "Expected Loss Rate", f"{expected_loss_rate:.2f}%", "Assuming 45% LGD", "#f59e0b"
+                )
             with k4:
-                render_metric_card("High Risk Concentration", f"{high_risk_share:.1f}%", f"{high_risk_cnt} high-risk files", "#ef4444")
+                render_metric_card(
+                    "High Risk Concentration",
+                    f"{high_risk_share:.1f}%",
+                    f"{high_risk_cnt} high-risk files",
+                    "#ef4444",
+                )
 
             # Risk Distribution Charts
             col_pie, col_hist = st.columns([1, 1.2])
@@ -731,7 +793,7 @@ elif selected_page == "📁 Portfolio Batch Studio":
                     color="Risk Tier",
                     color_discrete_map={"Low": "#10b981", "Medium": "#f59e0b", "High": "#ef4444"},
                     hole=0.45,
-                    title="Portfolio Risk Tier Distribution"
+                    title="Portfolio Risk Tier Distribution",
                 )
                 fig_pie.update_layout(**get_plotly_layout(), height=320)
                 st.plotly_chart(fig_pie, use_container_width=True, theme=None)
@@ -742,9 +804,14 @@ elif selected_page == "📁 Portfolio Batch Studio":
                     x="Default_Risk_Pct",
                     nbins=20,
                     color_discrete_sequence=["#2563EB"],
-                    title="Estimated Default Probability Distribution (%)"
+                    title="Estimated Default Probability Distribution (%)",
                 )
-                fig_hist.update_layout(**get_plotly_layout(), height=320, xaxis_title="Default Risk (%)", yaxis_title="Number of Loans")
+                fig_hist.update_layout(
+                    **get_plotly_layout(),
+                    height=320,
+                    xaxis_title="Default Risk (%)",
+                    yaxis_title="Number of Loans",
+                )
                 st.plotly_chart(fig_hist, use_container_width=True, theme=None)
 
             # Interactive Filtered Grid
@@ -754,7 +821,7 @@ elif selected_page == "📁 Portfolio Batch Studio":
                     <div class="cw-card-header">📋 Detailed Portfolio Audit Grid</div>
                     <div class="cw-card-subtitle">Filter applicants by risk category and inspect predicted probabilities.</div>
                 """,
-                unsafe_allow_html=True
+                unsafe_allow_html=True,
             )
 
             filter_cat = st.selectbox("Filter by Risk Category", ["All Categories", "Low", "Medium", "High"])
@@ -767,13 +834,13 @@ elif selected_page == "📁 Portfolio Batch Studio":
             st.markdown("</div>", unsafe_allow_html=True)
 
             # Enriched CSV Download
-            csv_enriched = df_scored.to_csv(index=False).encode('utf-8')
+            csv_enriched = df_scored.to_csv(index=False).encode("utf-8")
             st.download_button(
                 label="📥 Export Enriched Portfolio Predictions (CSV)",
                 data=csv_enriched,
                 file_name=f"creditwise_portfolio_scored_{len(df_scored)}_applicants.csv",
                 mime="text/csv",
-                type="primary"
+                type="primary",
             )
 
 
@@ -782,7 +849,7 @@ elif selected_page == "⚡ Model Intelligence":
     render_page_header(
         title="Model Intelligence",
         subtitle="Experimental model comparison, ROC/PR discrimination curves, confusion matrices, probability calibration, and fairness analysis.",
-        tag="ALGORITHM EVALUATION"
+        tag="ALGORITHM EVALUATION",
     )
 
     df_results = get_cached_comparison_results()
@@ -790,13 +857,15 @@ elif selected_page == "⚡ Model Intelligence":
     fairness_sum = get_cached_json(str(FAIRNESS_SUMMARY_FILE))
     test_sz = metadata.get("test_set_size", 29879)
 
-    tab_comp, tab_curves, tab_cal, tab_fair, tab_sc = st.tabs([
-        "📊 Model Comparison & Confusion Matrix",
-        "📈 ROC & Precision-Recall Curves",
-        "🎯 Probability Calibration",
-        "⚖️ Fairness Analysis",
-        "🧮 Scorecard & Monotonicity",
-    ])
+    tab_comp, tab_curves, tab_cal, tab_fair, tab_sc = st.tabs(
+        [
+            "📊 Model Comparison & Confusion Matrix",
+            "📈 ROC & Precision-Recall Curves",
+            "🎯 Probability Calibration",
+            "⚖️ Fairness Analysis",
+            "🧮 Scorecard & Monotonicity",
+        ]
+    )
 
     with tab_comp:
         if df_results is not None:
@@ -806,14 +875,18 @@ elif selected_page == "⚡ Model Intelligence":
                     <div class="cw-card-header">🏆 Algorithm Comparison Table (Held-Out Test Set)</div>
                     <div class="cw-card-subtitle">Evaluated on {test_sz:,} unseen test applicant records.</div>
                 """,
-                unsafe_allow_html=True
+                unsafe_allow_html=True,
             )
             st.dataframe(df_results, use_container_width=True, hide_index=True)
             st.markdown("</div>", unsafe_allow_html=True)
 
             col_bar, col_cm = st.columns(2)
             with col_bar:
-                available_metrics = [c for c in ["ROC-AUC", "PR-AUC", "Recall", "F1", "Log Loss", "Brier Score"] if c in df_results.columns]
+                available_metrics = [
+                    c
+                    for c in ["ROC-AUC", "PR-AUC", "Recall", "F1", "Log Loss", "Brier Score"]
+                    if c in df_results.columns
+                ]
                 metric_choice = st.selectbox("Select Metric to Compare", available_metrics)
                 fig_bar = create_model_comparison_bar_chart(df_results, metric_choice)
                 st.plotly_chart(fig_bar, use_container_width=True, theme=None)
@@ -822,8 +895,14 @@ elif selected_page == "⚡ Model Intelligence":
                 all_m = metadata.get("all_metrics", [])
                 if all_m:
                     model_names = [m["model"] for m in all_m]
-                    default_idx = model_names.index(metadata.get("best_model_name", model_names[0])) if metadata.get("best_model_name") in model_names else 0
-                    cm_model_choice = st.selectbox("Select Model Confusion Matrix", model_names, index=default_idx)
+                    default_idx = (
+                        model_names.index(metadata.get("best_model_name", model_names[0]))
+                        if metadata.get("best_model_name") in model_names
+                        else 0
+                    )
+                    cm_model_choice = st.selectbox(
+                        "Select Model Confusion Matrix", model_names, index=default_idx
+                    )
                     chosen_m = next(m for m in all_m if m["model"] == cm_model_choice)
                     cm_data = np.array([[chosen_m["tn"], chosen_m["fp"]], [chosen_m["fn"], chosen_m["tp"]]])
                     fig_cm = create_confusion_matrix_heatmap(cm_data, cm_model_choice)
@@ -839,15 +918,19 @@ elif selected_page == "⚡ Model Intelligence":
                 )
 
             best_name_mi = metadata.get("best_model_name", "XGBoost")
-            best_row = df_results[df_results["Model"] == best_name_mi].iloc[0] if not df_results[df_results["Model"] == best_name_mi].empty else df_results.iloc[0]
+            best_row = (
+                df_results[df_results["Model"] == best_name_mi].iloc[0]
+                if not df_results[df_results["Model"] == best_name_mi].empty
+                else df_results.iloc[0]
+            )
             st.info(
                 f"**Model Selection Rationale:** **{best_name_mi}** was selected because it achieved the strongest "
                 f"ranking discrimination (ROC-AUC = **{best_row['ROC-AUC']:.4f}**, PR-AUC = **{best_row['PR-AUC']:.4f}**) "
                 f"while handling class imbalance via `scale_pos_weight`. Because raw tree probabilities can be overconfident "
                 f"(Brier = {best_row['Brier Score']:.4f}), post-hoc **Isotonic Calibration** was applied on a separate "
                 f"calibration split, reducing Brier Score to **{cal_data.get('brier_calibrated', 0.0):.4f}** if applied."
-                if cal_data else
-                f"**Model Selection Rationale:** **{best_name_mi}** achieved ROC-AUC = **{best_row['ROC-AUC']:.4f}** and PR-AUC = **{best_row['PR-AUC']:.4f}**."
+                if cal_data
+                else f"**Model Selection Rationale:** **{best_name_mi}** achieved ROC-AUC = **{best_row['ROC-AUC']:.4f}** and PR-AUC = **{best_row['PR-AUC']:.4f}**."
             )
         else:
             st.info("Run `python -m src.train` to generate model comparison results.")
@@ -861,7 +944,9 @@ elif selected_page == "⚡ Model Intelligence":
         with c_pr:
             pr_path = REPO_ROOT / FIGURES_DIR / "pr_curves_comparison.png"
             if pr_path.exists():
-                st.image(str(pr_path), caption="Precision-Recall Curves — All 4 Models", use_container_width=True)
+                st.image(
+                    str(pr_path), caption="Precision-Recall Curves — All 4 Models", use_container_width=True
+                )
 
     with tab_cal:
         st.markdown(
@@ -881,13 +966,33 @@ elif selected_page == "⚡ Model Intelligence":
         if cal_data:
             c1, c2, c3, c4 = st.columns(4)
             with c1:
-                render_metric_card("Raw Brier Score", f"{cal_data.get('brier_raw', 0):.4f}", "Uncalibrated base model", "#ef4444")
+                render_metric_card(
+                    "Raw Brier Score",
+                    f"{cal_data.get('brier_raw', 0):.4f}",
+                    "Uncalibrated base model",
+                    "#ef4444",
+                )
             with c2:
-                render_metric_card("Calibrated Brier", f"{cal_data.get('brier_calibrated', 0):.4f}", f"Selected: {cal_data.get('best_method', 'isotonic').capitalize()}", "#10b981")
+                render_metric_card(
+                    "Calibrated Brier",
+                    f"{cal_data.get('brier_calibrated', 0):.4f}",
+                    f"Selected: {cal_data.get('best_method', 'isotonic').capitalize()}",
+                    "#10b981",
+                )
             with c3:
-                render_metric_card("Raw Log Loss", f"{cal_data.get('log_loss_raw', 0):.4f}", "Uncalibrated base model", "#f59e0b")
+                render_metric_card(
+                    "Raw Log Loss",
+                    f"{cal_data.get('log_loss_raw', 0):.4f}",
+                    "Uncalibrated base model",
+                    "#f59e0b",
+                )
             with c4:
-                render_metric_card("Calibrated Log Loss", f"{cal_data.get('log_loss_calibrated', 0):.4f}", f"Cal: {cal_data.get('cal_sample_size', 11951):,} | Test: {cal_data.get('test_sample_size', 29879):,}", "#3b82f6")
+                render_metric_card(
+                    "Calibrated Log Loss",
+                    f"{cal_data.get('log_loss_calibrated', 0):.4f}",
+                    f"Cal: {cal_data.get('cal_sample_size', 11951):,} | Test: {cal_data.get('test_sample_size', 29879):,}",
+                    "#3b82f6",
+                )
             st.info(
                 f"{cal_data.get('conclusion', '')} "
                 f"(Calibrated on {cal_data.get('cal_sample_size', 11951):,} dedicated calibration rows; "
@@ -895,7 +1000,11 @@ elif selected_page == "⚡ Model Intelligence":
             )
         cal_fig = REPO_ROOT / FIGURES_DIR / "calibration_comparison.png"
         if cal_fig.exists():
-            st.image(str(cal_fig), caption="Reliability Diagrams: Raw vs Platt Scaling vs Isotonic Regression", use_container_width=True)
+            st.image(
+                str(cal_fig),
+                caption="Reliability Diagrams: Raw vs Platt Scaling vs Isotonic Regression",
+                use_container_width=True,
+            )
 
     with tab_fair:
         st.markdown(
@@ -934,7 +1043,9 @@ elif selected_page == "⚡ Model Intelligence":
 
         df_mit = get_cached_csv(str(FAIRNESS_MITIGATION_FILE))
         if df_mit is not None:
-            st.markdown("#### Fairlearn Mitigation: Before vs. After (`ThresholdOptimizer` fit on Calibration Split)")
+            st.markdown(
+                "#### Fairlearn Mitigation: Before vs. After (`ThresholdOptimizer` fit on Calibration Split)"
+            )
             st.dataframe(df_mit, use_container_width=True, hide_index=True)
         if df_fair_dep is not None:
             st.markdown("#### Dependents Group Fairness Metrics")
@@ -954,7 +1065,9 @@ elif selected_page == "⚡ Model Intelligence":
         with cf2:
             fd_img = REPO_ROOT / FIGURES_DIR / "fairness_dependents_group.png"
             if fd_img.exists():
-                st.image(str(fd_img), caption="Fairness Metrics by Dependents Group", use_container_width=True)
+                st.image(
+                    str(fd_img), caption="Fairness Metrics by Dependents Group", use_container_width=True
+                )
 
     with tab_sc:
         st.markdown("#### Feature Information Value (IV) Table")
@@ -963,13 +1076,19 @@ elif selected_page == "⚡ Model Intelligence":
             st.dataframe(iv_df_mi, use_container_width=True, hide_index=True)
         iv_fig = REPO_ROOT / FIGURES_DIR / "iv_importance.png"
         if iv_fig.exists():
-            st.image(str(iv_fig), caption="Feature Information Value (IV) — Training Split", use_container_width=True)
+            st.image(
+                str(iv_fig),
+                caption="Feature Information Value (IV) — Training Split",
+                use_container_width=True,
+            )
 
         mono_df = get_cached_csv(str(MONOTONIC_COMPARISON_FILE))
         if mono_df is not None:
             st.markdown("#### Monotonic-Constrained vs. Unconstrained XGBoost")
             st.dataframe(mono_df, use_container_width=True, hide_index=True)
-            st.caption("Monotonic constraints enforce non-decreasing risk with utilization, debt ratio, and delinquency counts, and non-increasing risk with income.")
+            st.caption(
+                "Monotonic constraints enforce non-decreasing risk with utilization, debt ratio, and delinquency counts, and non-increasing risk with income."
+            )
 
         dec_df = get_cached_csv(str(DECISION_COMPARISON_FILE))
         if dec_df is not None:
@@ -977,7 +1096,9 @@ elif selected_page == "⚡ Model Intelligence":
             st.dataframe(dec_df, use_container_width=True, hide_index=True)
             pc_fig = REPO_ROOT / FIGURES_DIR / "profit_curve_calibration.png"
             if pc_fig.exists():
-                st.image(str(pc_fig), caption="Calibration-Set Expected Profit Curve", use_container_width=True)
+                st.image(
+                    str(pc_fig), caption="Calibration-Set Expected Profit Curve", use_container_width=True
+                )
 
 
 # PAGE 5: EXPLAINABILITY & RECOURSE
@@ -985,14 +1106,12 @@ elif selected_page in ["🔍 Explainability & SHAP", "🔍 Explainability & Reco
     render_page_header(
         title="Explainability & Algorithmic Recourse",
         subtitle="Global and local model interpretability using SHapley Additive exPlanations and actionable counterfactual recourse.",
-        tag="MODEL INTERPRETABILITY & RECOURSE"
+        tag="MODEL INTERPRETABILITY & RECOURSE",
     )
 
-    tab_global, tab_local, tab_recourse = st.tabs([
-        "🌐 Global Feature Importance",
-        "👤 Applicant Waterfall Analysis",
-        "🛠️ Actionable Recourse Theory"
-    ])
+    tab_global, tab_local, tab_recourse = st.tabs(
+        ["🌐 Global Feature Importance", "👤 Applicant Waterfall Analysis", "🛠️ Actionable Recourse Theory"]
+    )
 
     best_slug = metadata.get("best_model_name", "XGBoost").lower().replace(" ", "_")
 
@@ -1005,7 +1124,7 @@ elif selected_page in ["🔍 Explainability & SHAP", "🔍 Explainability & Reco
                     Measures the overall average impact of each feature on predicted default risk across the dataset.
                 </div>
             """,
-            unsafe_allow_html=True
+            unsafe_allow_html=True,
         )
         shap_global_data = get_cached_csv(str(REPO_ROOT / RESULTS_DIR / "shap_importance.csv"))
         if shap_global_data is not None and not shap_global_data.empty:
@@ -1039,43 +1158,60 @@ elif selected_page in ["🔍 Explainability & SHAP", "🔍 Explainability & Reco
                     Computes real-time SHAP feature contributions showing how each attribute shifts default risk for a sample applicant.
                 </div>
             """,
-            unsafe_allow_html=True
+            unsafe_allow_html=True,
         )
         sample_choice = st.selectbox(
             "Select Sample Applicant Profile",
-            ["Moderate Risk Borrower", "High Risk Delinquent Borrower", "Low Risk Prime Borrower"]
+            ["Moderate Risk Borrower", "High Risk Delinquent Borrower", "Low Risk Prime Borrower"],
         )
         presets = {
             "Moderate Risk Borrower": {
-                "RevolvingUtilizationOfUnsecuredLines": 0.48, "age": 39,
-                "NumberOfTime30-59DaysPastDueNotWorse": 1, "DebtRatio": 0.42,
-                "MonthlyIncome": 4800.0, "NumberOfOpenCreditLinesAndLoans": 7,
-                "NumberOfTimes90DaysLate": 0, "NumberRealEstateLoansOrLines": 1,
-                "NumberOfTime60-89DaysPastDueNotWorse": 0, "NumberOfDependents": 1,
+                "RevolvingUtilizationOfUnsecuredLines": 0.48,
+                "age": 39,
+                "NumberOfTime30-59DaysPastDueNotWorse": 1,
+                "DebtRatio": 0.42,
+                "MonthlyIncome": 4800.0,
+                "NumberOfOpenCreditLinesAndLoans": 7,
+                "NumberOfTimes90DaysLate": 0,
+                "NumberRealEstateLoansOrLines": 1,
+                "NumberOfTime60-89DaysPastDueNotWorse": 0,
+                "NumberOfDependents": 1,
             },
             "High Risk Delinquent Borrower": {
-                "RevolvingUtilizationOfUnsecuredLines": 0.92, "age": 29,
-                "NumberOfTime30-59DaysPastDueNotWorse": 2, "DebtRatio": 0.85,
-                "MonthlyIncome": 2600.0, "NumberOfOpenCreditLinesAndLoans": 11,
-                "NumberOfTimes90DaysLate": 2, "NumberRealEstateLoansOrLines": 0,
-                "NumberOfTime60-89DaysPastDueNotWorse": 1, "NumberOfDependents": 2,
+                "RevolvingUtilizationOfUnsecuredLines": 0.92,
+                "age": 29,
+                "NumberOfTime30-59DaysPastDueNotWorse": 2,
+                "DebtRatio": 0.85,
+                "MonthlyIncome": 2600.0,
+                "NumberOfOpenCreditLinesAndLoans": 11,
+                "NumberOfTimes90DaysLate": 2,
+                "NumberRealEstateLoansOrLines": 0,
+                "NumberOfTime60-89DaysPastDueNotWorse": 1,
+                "NumberOfDependents": 2,
             },
             "Low Risk Prime Borrower": {
-                "RevolvingUtilizationOfUnsecuredLines": 0.08, "age": 52,
-                "NumberOfTime30-59DaysPastDueNotWorse": 0, "DebtRatio": 0.18,
-                "MonthlyIncome": 9500.0, "NumberOfOpenCreditLinesAndLoans": 6,
-                "NumberOfTimes90DaysLate": 0, "NumberRealEstateLoansOrLines": 2,
-                "NumberOfTime60-89DaysPastDueNotWorse": 0, "NumberOfDependents": 1,
+                "RevolvingUtilizationOfUnsecuredLines": 0.08,
+                "age": 52,
+                "NumberOfTime30-59DaysPastDueNotWorse": 0,
+                "DebtRatio": 0.18,
+                "MonthlyIncome": 9500.0,
+                "NumberOfOpenCreditLinesAndLoans": 6,
+                "NumberOfTimes90DaysLate": 0,
+                "NumberRealEstateLoansOrLines": 2,
+                "NumberOfTime60-89DaysPastDueNotWorse": 0,
+                "NumberOfDependents": 1,
             },
         }
         chosen_profile = presets[sample_choice]
         pred_local = predict_single(chosen_profile, pipeline, model, feature_list, risk_thresholds)
         shap_local = explain_single(model, chosen_profile, pipeline, feature_list)
         st.markdown(
-            f"**Predicted Serious Delinquency Risk:** `{pred_local['probability']*100:.1f}%` "
+            f"**Predicted Serious Delinquency Risk:** `{pred_local['probability'] * 100:.1f}%` "
             f"({pred_local['risk_label']}) — Model: `{metadata.get('best_model_name', 'XGBoost')}`"
         )
-        wf_fig_local = create_waterfall_figure(shap_local, chosen_profile, title=f"SHAP Waterfall — {sample_choice}")
+        wf_fig_local = create_waterfall_figure(
+            shap_local, chosen_profile, title=f"SHAP Waterfall — {sample_choice}"
+        )
         st.pyplot(wf_fig_local, use_container_width=True)
         plt.close(wf_fig_local)
         render_local_shap_explanation(
@@ -1106,7 +1242,7 @@ elif selected_page in ["🔍 Explainability & SHAP", "🔍 Explainability & Reco
                 </div>
             </div>
             """,
-            unsafe_allow_html=True
+            unsafe_allow_html=True,
         )
 
 
@@ -1115,7 +1251,7 @@ elif selected_page == "🧪 What-If Simulator":
     render_page_header(
         title="What-If Risk Simulator",
         subtitle="Explore how altering applicant financial variables impacts predicted credit risk in real time.",
-        tag="SENSITIVITY ANALYTICS"
+        tag="SENSITIVITY ANALYTICS",
     )
 
     col_sim_left, col_sim_right = st.columns([1.1, 1])
@@ -1126,7 +1262,7 @@ elif selected_page == "🧪 What-If Simulator":
             <div class="cw-card">
                 <div class="cw-card-header">🎛️ Adjust Applicant Parameters</div>
             """,
-            unsafe_allow_html=True
+            unsafe_allow_html=True,
         )
         sim_util = st.slider("Revolving Utilization Ratio", 0.0, 5.0, 0.65, 0.05)
         sim_income = st.slider("Monthly Income ($)", 500.0, 50000.0, 4200.0, 500.0)
@@ -1147,13 +1283,12 @@ elif selected_page == "🧪 What-If Simulator":
             "NumberOfTimes90DaysLate": sim_past_90,
             "NumberRealEstateLoansOrLines": 1,
             "NumberOfTime60-89DaysPastDueNotWorse": 0,
-            "NumberOfDependents": 1
+            "NumberOfDependents": 1,
         }
         base_input = dict(sim_input)
-        base_input.update({
-            "RevolvingUtilizationOfUnsecuredLines": 0.15,
-            "NumberOfTime30-59DaysPastDueNotWorse": 0
-        })
+        base_input.update(
+            {"RevolvingUtilizationOfUnsecuredLines": 0.15, "NumberOfTime30-59DaysPastDueNotWorse": 0}
+        )
 
         base_res = predict_single(base_input, pipeline, model, feature_list, risk_thresholds)
         sim_res = predict_single(sim_input, pipeline, model, feature_list, risk_thresholds)
@@ -1171,12 +1306,12 @@ elif selected_page == "🧪 What-If Simulator":
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1rem 0;">
                     <div style="background: var(--cw-subtle); border: 1px solid var(--cw-border); padding: 1rem; border-radius: 8px;">
                         <div style="font-size: 0.72rem; font-weight: 600; color: var(--cw-muted);">BASELINE PROFILE</div>
-                        <div class="cw-mono" style="font-size: 1.6rem; font-weight: 800; color: #16A34A;">{base_prob*100:.1f}%</div>
+                        <div class="cw-mono" style="font-size: 1.6rem; font-weight: 800; color: #16A34A;">{base_prob * 100:.1f}%</div>
                         <div style="font-size: 0.75rem; color: var(--cw-text);">Risk: {base_cat}</div>
                     </div>
                     <div style="background: var(--cw-subtle); border: 1px solid var(--cw-border); padding: 1rem; border-radius: 8px;">
                         <div style="font-size: 0.72rem; font-weight: 600; color: var(--cw-muted);">MODIFIED PROFILE</div>
-                        <div class="cw-mono" style="font-size: 1.6rem; font-weight: 800; color: {'#DC2626' if sim_prob > base_prob else '#16A34A'};">{sim_prob*100:.1f}%</div>
+                        <div class="cw-mono" style="font-size: 1.6rem; font-weight: 800; color: {"#DC2626" if sim_prob > base_prob else "#16A34A"};">{sim_prob * 100:.1f}%</div>
                         <div style="font-size: 0.75rem; color: var(--cw-text);">Risk: {sim_cat}</div>
                     </div>
                 </div>
@@ -1185,19 +1320,27 @@ elif selected_page == "🧪 What-If Simulator":
                 </div>
             </div>
             """,
-            unsafe_allow_html=True
+            unsafe_allow_html=True,
         )
 
         # Before-and-after comparison table + hypothetical counterfactual recourse
         comp_rows = []
-        for feat_k in ["RevolvingUtilizationOfUnsecuredLines", "MonthlyIncome", "DebtRatio", "NumberOfTime30-59DaysPastDueNotWorse", "NumberOfTimes90DaysLate"]:
+        for feat_k in [
+            "RevolvingUtilizationOfUnsecuredLines",
+            "MonthlyIncome",
+            "DebtRatio",
+            "NumberOfTime30-59DaysPastDueNotWorse",
+            "NumberOfTimes90DaysLate",
+        ]:
             if base_input[feat_k] != sim_input[feat_k]:
-                comp_rows.append({
-                    "Feature": feat_k,
-                    "Baseline": base_input[feat_k],
-                    "Modified": sim_input[feat_k],
-                    "Direction": "Increased" if sim_input[feat_k] > base_input[feat_k] else "Decreased",
-                })
+                comp_rows.append(
+                    {
+                        "Feature": feat_k,
+                        "Baseline": base_input[feat_k],
+                        "Modified": sim_input[feat_k],
+                        "Direction": "Increased" if sim_input[feat_k] > base_input[feat_k] else "Decreased",
+                    }
+                )
         if comp_rows:
             st.markdown("#### Before-and-After Feature Comparison")
             st.dataframe(pd.DataFrame(comp_rows), use_container_width=True, hide_index=True)
@@ -1216,7 +1359,9 @@ elif selected_page == "🧪 What-If Simulator":
                         f"{sim_recourse['counterfactual_probability_pct']:.1f}%)."
                     )
                 if sim_recourse.get("delta_table"):
-                    st.dataframe(pd.DataFrame(sim_recourse["delta_table"]), use_container_width=True, hide_index=True)
+                    st.dataframe(
+                        pd.DataFrame(sim_recourse["delta_table"]), use_container_width=True, hide_index=True
+                    )
 
         st.caption(
             "⚠️ This is a hypothetical model-based scenario, not a financial recommendation or a guarantee "
@@ -1318,15 +1463,17 @@ elif selected_page == "📘 Methodology & Ethics":
     render_page_header(
         title="Methodology & Responsible AI",
         subtitle="Comprehensive technical overview, probability calibration results, and demographic fairness analysis.",
-        tag="ACADEMIC METHODOLOGY"
+        tag="ACADEMIC METHODOLOGY",
     )
 
-    tab1, tab2, tab3, tab4 = st.tabs([
-        "⚙️ System Architecture",
-        "📈 Probability Calibration",
-        "⚖️ Responsible AI & Fairness",
-        "⚠️ Dataset & Model Limitations"
-    ])
+    tab1, tab2, tab3, tab4 = st.tabs(
+        [
+            "⚙️ System Architecture",
+            "📈 Probability Calibration",
+            "⚖️ Responsible AI & Fairness",
+            "⚠️ Dataset & Model Limitations",
+        ]
+    )
 
     with tab1:
         st.markdown(
@@ -1343,7 +1490,7 @@ elif selected_page == "📘 Methodology & Ethics":
                 </div>
             </div>
             """,
-            unsafe_allow_html=True
+            unsafe_allow_html=True,
         )
 
     with tab2:
@@ -1375,11 +1522,15 @@ elif selected_page == "📘 Methodology & Ethics":
                 </div>
             </div>
             """,
-            unsafe_allow_html=True
+            unsafe_allow_html=True,
         )
         calib_fig_path = REPO_ROOT / FIGURES_DIR / "calibration_comparison.png"
         if calib_fig_path.exists():
-            st.image(str(calib_fig_path), caption="Reliability Diagram (Calibration Curve)", use_container_width=True)
+            st.image(
+                str(calib_fig_path),
+                caption="Reliability Diagram (Calibration Curve)",
+                use_container_width=True,
+            )
 
     with tab3:
         st.markdown(
@@ -1390,7 +1541,7 @@ elif selected_page == "📘 Methodology & Ethics":
                     Measured subgroup metrics on the isolated test set across Age and Dependents cohorts.
                 </div>
             """,
-            unsafe_allow_html=True
+            unsafe_allow_html=True,
         )
         fairness_df = get_cached_csv(str(REPO_ROOT / RESULTS_DIR / "fairness_age.csv"))
         if fairness_df is not None:
@@ -1405,7 +1556,7 @@ elif selected_page == "📘 Methodology & Ethics":
             </div>
             </div>
             """,
-            unsafe_allow_html=True
+            unsafe_allow_html=True,
         )
 
     with tab4:
@@ -1429,5 +1580,5 @@ elif selected_page == "📘 Methodology & Ethics":
                 </div>
             </div>
             """,
-            unsafe_allow_html=True
+            unsafe_allow_html=True,
         )

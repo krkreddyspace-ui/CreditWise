@@ -12,8 +12,8 @@ Usage (drift simulation):
 import datetime
 import json
 import logging
-from pathlib import Path
 import sqlite3
+from pathlib import Path
 from typing import Any
 
 import joblib
@@ -62,7 +62,7 @@ def log_prediction(
 ) -> None:
     """Log a single prediction event to SQLite."""
     init_monitoring_db(db_path)
-    ts = datetime.datetime.now(tz=datetime.timezone.utc).isoformat()
+    ts = datetime.datetime.now(tz=datetime.UTC).isoformat()
     with sqlite3.connect(db_path) as conn:
         conn.execute(
             "INSERT INTO predictions (timestamp, model_version, probability, risk_category, features_json) VALUES (?, ?, ?, ?, ?)",
@@ -80,10 +80,10 @@ def log_predictions_batch(
 ) -> None:
     """Log a batch of prediction events to SQLite in a single transaction."""
     init_monitoring_db(db_path)
-    ts = datetime.datetime.now(tz=datetime.timezone.utc).isoformat()
+    ts = datetime.datetime.now(tz=datetime.UTC).isoformat()
     payload = [
         (ts, model_version, float(p), str(c), json.dumps(r, default=str))
-        for r, p, c in zip(rows, probabilities, risk_categories)
+        for r, p, c in zip(rows, probabilities, risk_categories, strict=False)
     ]
     with sqlite3.connect(db_path) as conn:
         conn.executemany(
@@ -131,22 +131,26 @@ def compute_drift_report(
     if "probability" in current_df.columns and len(ref_probs) > 0:
         cur_p = pd.to_numeric(current_df["probability"], errors="coerce").dropna().values
         score_psi = compute_psi(ref_probs, cur_p) if len(cur_p) > 0 else 0.0
-        rows.append({
-            "Feature / Signal": "prediction_probability",
-            "PSI": score_psi,
-            "Status": _psi_status(score_psi),
-        })
+        rows.append(
+            {
+                "Feature / Signal": "prediction_probability",
+                "PSI": score_psi,
+                "Status": _psi_status(score_psi),
+            }
+        )
 
     for col in EXPECTED_FEATURE_COLUMNS:
         if col in ref_features.columns and col in current_df.columns:
             ref_vals = pd.to_numeric(ref_features[col], errors="coerce").dropna().values
             cur_vals = pd.to_numeric(current_df[col], errors="coerce").dropna().values
             psi_val = compute_psi(ref_vals, cur_vals) if len(ref_vals) > 0 and len(cur_vals) > 0 else 0.0
-            rows.append({
-                "Feature / Signal": col,
-                "PSI": psi_val,
-                "Status": _psi_status(psi_val),
-            })
+            rows.append(
+                {
+                    "Feature / Signal": col,
+                    "PSI": psi_val,
+                    "Status": _psi_status(psi_val),
+                }
+            )
 
     return pd.DataFrame(rows).sort_values("PSI", ascending=False).reset_index(drop=True)
 
@@ -165,18 +169,20 @@ def simulate_income_drift(
         ref_probs = ref["probabilities"]
     else:
         rng = np.random.default_rng(42)
-        ref_features = pd.DataFrame({
-            "RevolvingUtilizationOfUnsecuredLines": rng.uniform(0.05, 0.8, 500),
-            "age": rng.integers(25, 70, 500),
-            "NumberOfTime30-59DaysPastDueNotWorse": rng.integers(0, 2, 500),
-            "DebtRatio": rng.uniform(0.1, 0.8, 500),
-            "MonthlyIncome": rng.uniform(4000, 12000, 500),
-            "NumberOfOpenCreditLinesAndLoans": rng.integers(2, 14, 500),
-            "NumberOfTimes90DaysLate": np.zeros(500, dtype=int),
-            "NumberRealEstateLoansOrLines": rng.integers(0, 3, 500),
-            "NumberOfTime60-89DaysPastDueNotWorse": np.zeros(500, dtype=int),
-            "NumberOfDependents": rng.integers(0, 3, 500),
-        })
+        ref_features = pd.DataFrame(
+            {
+                "RevolvingUtilizationOfUnsecuredLines": rng.uniform(0.05, 0.8, 500),
+                "age": rng.integers(25, 70, 500),
+                "NumberOfTime30-59DaysPastDueNotWorse": rng.integers(0, 2, 500),
+                "DebtRatio": rng.uniform(0.1, 0.8, 500),
+                "MonthlyIncome": rng.uniform(4000, 12000, 500),
+                "NumberOfOpenCreditLinesAndLoans": rng.integers(2, 14, 500),
+                "NumberOfTimes90DaysLate": np.zeros(500, dtype=int),
+                "NumberRealEstateLoansOrLines": rng.integers(0, 3, 500),
+                "NumberOfTime60-89DaysPastDueNotWorse": np.zeros(500, dtype=int),
+                "NumberOfDependents": rng.integers(0, 3, 500),
+            }
+        )
         ref_probs = predict_batch(ref_features, use_calibrated=True)["default_probability"].values
 
     drifted = ref_features.sample(n=min(n_samples, len(ref_features)), random_state=42).copy()
@@ -198,7 +204,9 @@ if __name__ == "__main__":
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s  %(message)s")
     parser = argparse.ArgumentParser(description="CreditWise Monitoring & Drift Simulation")
-    parser.add_argument("--simulate-drift", action="store_true", help="Simulate -20% income drift and print PSI alerts.")
+    parser.add_argument(
+        "--simulate-drift", action="store_true", help="Simulate -20% income drift and print PSI alerts."
+    )
     args = parser.parse_args()
 
     if args.simulate_drift:

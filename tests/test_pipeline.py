@@ -33,6 +33,7 @@ from src.preprocessing import build_preprocessing_pipeline
 # Fixtures
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 def sample_applicant():
     """Valid applicant data dictionary."""
@@ -75,6 +76,7 @@ def sample_dataframe():
 # Risk categorisation tests
 # ---------------------------------------------------------------------------
 
+
 class TestRiskCategorisation:
     def test_low_risk_boundary(self):
         assert probability_to_risk_category(0.0) == "low"
@@ -106,6 +108,7 @@ class TestRiskCategorisation:
 # ---------------------------------------------------------------------------
 # Input validation tests
 # ---------------------------------------------------------------------------
+
 
 class TestInputValidation:
     def test_valid_input_passes(self, sample_applicant):
@@ -148,6 +151,7 @@ class TestInputValidation:
 # ---------------------------------------------------------------------------
 # Feature engineering tests
 # ---------------------------------------------------------------------------
+
 
 class TestFeatureEngineering:
     def test_engineer_returns_dataframe(self, sample_dataframe):
@@ -197,9 +201,11 @@ class TestFeatureEngineering:
 # Preprocessing pipeline tests
 # ---------------------------------------------------------------------------
 
+
 class TestPreprocessingPipeline:
     def test_pipeline_output_shape(self, sample_dataframe):
         from src.feature_engineering import get_all_feature_names
+
         df_eng = engineer_features(sample_dataframe)
         feature_names = get_all_feature_names()
         X = df_eng[feature_names]
@@ -216,6 +222,7 @@ class TestPreprocessingPipeline:
         sample_dataframe.loc[1, "NumberOfDependents"] = np.nan
 
         from src.feature_engineering import get_all_feature_names
+
         df_eng = engineer_features(sample_dataframe)
         feature_names = get_all_feature_names()
         X = df_eng[feature_names]
@@ -227,12 +234,13 @@ class TestPreprocessingPipeline:
 
     def test_pipeline_without_scaling(self, sample_dataframe):
         from src.feature_engineering import get_all_feature_names
+
         df_eng = engineer_features(sample_dataframe)
         feature_names = get_all_feature_names()
         X = df_eng[feature_names]
 
         pipeline = build_preprocessing_pipeline(scale_features=False)
-        X_tf = pipeline.fit_transform(X)
+        pipeline.fit_transform(X)
         # Step names should only include imputer
         assert len(pipeline.steps) == 1
         assert pipeline.steps[0][0] == "imputer"
@@ -242,13 +250,16 @@ class TestPreprocessingPipeline:
 # Artefact loading test (skipped if model not trained)
 # ---------------------------------------------------------------------------
 
+
 class TestArtefactLoading:
     def test_load_artefacts_when_available(self):
         from src.config import BEST_MODEL_FILE, PREPROCESSING_PIPELINE_FILE
+
         if not BEST_MODEL_FILE.exists() or not PREPROCESSING_PIPELINE_FILE.exists():
             pytest.skip("Model artefacts not yet trained — run src/train.py first.")
 
         from src.predict import load_artefacts
+
         artefacts = load_artefacts()
         assert "pipeline" in artefacts
         assert "model" in artefacts
@@ -257,10 +268,12 @@ class TestArtefactLoading:
 
     def test_predict_single_probability_in_range(self, sample_applicant):
         from src.config import BEST_MODEL_FILE, PREPROCESSING_PIPELINE_FILE
+
         if not BEST_MODEL_FILE.exists() or not PREPROCESSING_PIPELINE_FILE.exists():
             pytest.skip("Model artefacts not yet trained — run src/train.py first.")
 
         from src.predict import predict_single
+
         result = predict_single(sample_applicant)
         assert 0.0 <= result["default_probability"] <= 1.0
         assert result["risk_category"] in ("low", "medium", "high")
@@ -269,10 +282,12 @@ class TestArtefactLoading:
 class TestRealDataLoading:
     def test_real_dataset_loads_if_present(self):
         from src.config import RAW_DATA_FILE
+
         if not RAW_DATA_FILE.exists():
             pytest.skip("Real dataset data/raw/cs-training.csv not present.")
 
         from src.data_loader import load_raw_data
+
         df = load_raw_data(RAW_DATA_FILE)
         assert len(df) > 0
         assert "SeriousDlqin2yrs" in df.columns
@@ -312,6 +327,7 @@ class TestPhase2EvaluationAndSelection:
 
     def test_imbalance_strategies_cv_comparison(self, tmp_path, monkeypatch):
         from src import train as train_mod
+
         monkeypatch.setattr(train_mod, "IMBALANCE_COMPARISON_FILE", tmp_path / "imb.csv")
 
         rng = np.random.default_rng(42)

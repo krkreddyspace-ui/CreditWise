@@ -23,6 +23,7 @@ client = TestClient(app)
 # Counterfactual Recourse Tests
 # ---------------------------------------------------------------------------
 
+
 def test_counterfactual_recourse_for_high_risk():
     artefacts = load_artefacts(use_calibrated=True)
     model = artefacts["model"]
@@ -38,7 +39,7 @@ def test_counterfactual_recourse_for_high_risk():
         "NumberOfTimes90DaysLate": 1,
         "NumberRealEstateLoansOrLines": 0,
         "NumberOfTime60-89DaysPastDueNotWorse": 1,
-        "NumberOfDependents": 1
+        "NumberOfDependents": 1,
     }
 
     res = generate_counterfactual_recourse(model, high_risk_input, pipeline, target_threshold=0.30)
@@ -66,7 +67,7 @@ def test_counterfactual_already_eligible():
         "NumberOfTimes90DaysLate": 0,
         "NumberRealEstateLoansOrLines": 2,
         "NumberOfTime60-89DaysPastDueNotWorse": 0,
-        "NumberOfDependents": 0
+        "NumberOfDependents": 0,
     }
 
     res = generate_counterfactual_recourse(model, low_risk_input, pipeline, target_threshold=0.30)
@@ -78,6 +79,7 @@ def test_counterfactual_already_eligible():
 # Executive Narrative Tests
 # ---------------------------------------------------------------------------
 
+
 def test_executive_narrative_generation():
     sample_data = {
         "RevolvingUtilizationOfUnsecuredLines": 0.25,
@@ -85,14 +87,12 @@ def test_executive_narrative_generation():
         "MonthlyIncome": 7500.0,
         "DebtRatio": 0.30,
         "NumberOfTime30-59DaysPastDueNotWorse": 0,
-        "NumberOfTimes90DaysLate": 0
+        "NumberOfTimes90DaysLate": 0,
     }
     pred_res = {"probability": 0.045, "risk_category": "Low Risk"}
     shap_sample = {"RevolvingUtilizationOfUnsecuredLines": -0.15, "total_past_due": -0.45, "DebtRatio": 0.05}
 
-    narrative = generate_executive_narrative(
-        sample_data, pred_res, shap_contributions=shap_sample
-    )
+    narrative = generate_executive_narrative(sample_data, pred_res, shap_contributions=shap_sample)
 
     assert "Favorable" in narrative["executive_headline"] or "Low" in narrative["executive_headline"]
     assert len(narrative["key_strengths"]) > 0
@@ -102,6 +102,7 @@ def test_executive_narrative_generation():
 # ---------------------------------------------------------------------------
 # PDF Dossier Generator Tests
 # ---------------------------------------------------------------------------
+
 
 def test_pdf_dossier_generation():
     sample_data = {
@@ -114,7 +115,7 @@ def test_pdf_dossier_generation():
         "NumberOfTime30-59DaysPastDueNotWorse": 0,
         "NumberOfTimes90DaysLate": 0,
         "NumberOfTime60-89DaysPastDueNotWorse": 0,
-        "NumberOfDependents": 1
+        "NumberOfDependents": 1,
     }
     pred_res = {"probability": 0.052, "risk_category": "Low Risk"}
     shap_sample = {"RevolvingUtilizationOfUnsecuredLines": -0.10, "DebtRatio": 0.04}
@@ -124,7 +125,7 @@ def test_pdf_dossier_generation():
         applicant_data=sample_data,
         prediction_result=pred_res,
         shap_contributions=shap_sample,
-        narrative_result=narrative
+        narrative_result=narrative,
     )
 
     assert isinstance(pdf_bytes, bytes)
@@ -135,6 +136,7 @@ def test_pdf_dossier_generation():
 # ---------------------------------------------------------------------------
 # New FastAPI REST Endpoints Tests
 # ---------------------------------------------------------------------------
+
 
 def test_api_recourse_endpoint():
     payload = {
@@ -147,7 +149,7 @@ def test_api_recourse_endpoint():
         "NumberOfTimes90DaysLate": 1,
         "NumberRealEstateLoansOrLines": 0,
         "NumberOfTime60-89DaysPastDueNotWorse": 0,
-        "NumberOfDependents": 1
+        "NumberOfDependents": 1,
     }
     resp = client.post("/recourse", json=payload)
     assert resp.status_code == 200
@@ -167,7 +169,7 @@ def test_api_narrative_endpoint():
         "NumberOfTimes90DaysLate": 0,
         "NumberRealEstateLoansOrLines": 2,
         "NumberOfTime60-89DaysPastDueNotWorse": 0,
-        "NumberOfDependents": 2
+        "NumberOfDependents": 2,
     }
     resp = client.post("/narrative", json=payload)
     assert resp.status_code == 200
@@ -187,7 +189,7 @@ def test_api_pdf_dossier_endpoint():
         "NumberOfTimes90DaysLate": 0,
         "NumberRealEstateLoansOrLines": 1,
         "NumberOfTime60-89DaysPastDueNotWorse": 0,
-        "NumberOfDependents": 1
+        "NumberOfDependents": 1,
     }
     resp = client.post("/dossier/pdf", json=payload)
     assert resp.status_code == 200
@@ -237,10 +239,12 @@ def test_fairness_summary_metrics():
 
     from src.fairness import compute_fairness_summary
 
-    df_g = pd.DataFrame([
-        {"Age Group": "Under 30", "selection_rate": 0.15, "recall (TPR)": 0.70, "FPR": 0.10, "FNR": 0.30},
-        {"Age Group": "Over 60", "selection_rate": 0.05, "recall (TPR)": 0.60, "FPR": 0.04, "FNR": 0.40},
-    ])
+    df_g = pd.DataFrame(
+        [
+            {"Age Group": "Under 30", "selection_rate": 0.15, "recall (TPR)": 0.70, "FPR": 0.10, "FNR": 0.30},
+            {"Age Group": "Over 60", "selection_rate": 0.05, "recall (TPR)": 0.60, "FPR": 0.04, "FNR": 0.40},
+        ]
+    )
     summary = compute_fairness_summary(df_g)
     assert summary["demographic_parity_difference"] == 0.10
     assert summary["equal_opportunity_difference"] == 0.10
@@ -251,20 +255,22 @@ def test_batch_prediction_with_missing_values():
 
     from src.predict import predict_batch
 
-    df = pd.DataFrame([
-        {
-            "RevolvingUtilizationOfUnsecuredLines": 0.25,
-            "age": 42,
-            "NumberOfTime30-59DaysPastDueNotWorse": 0,
-            "DebtRatio": 0.30,
-            "MonthlyIncome": None,
-            "NumberOfOpenCreditLinesAndLoans": 6,
-            "NumberOfTimes90DaysLate": 0,
-            "NumberRealEstateLoansOrLines": 1,
-            "NumberOfTime60-89DaysPastDueNotWorse": 0,
-            "NumberOfDependents": None,
-        }
-    ])
+    df = pd.DataFrame(
+        [
+            {
+                "RevolvingUtilizationOfUnsecuredLines": 0.25,
+                "age": 42,
+                "NumberOfTime30-59DaysPastDueNotWorse": 0,
+                "DebtRatio": 0.30,
+                "MonthlyIncome": None,
+                "NumberOfOpenCreditLinesAndLoans": 6,
+                "NumberOfTimes90DaysLate": 0,
+                "NumberRealEstateLoansOrLines": 1,
+                "NumberOfTime60-89DaysPastDueNotWorse": 0,
+                "NumberOfDependents": None,
+            }
+        ]
+    )
     res = predict_batch(df, use_calibrated=True)
     assert "default_probability" in res.columns
     assert 0.0 <= float(res["default_probability"].iloc[0]) <= 1.0

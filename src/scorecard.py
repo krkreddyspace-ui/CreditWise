@@ -55,6 +55,7 @@ logger = logging.getLogger(__name__)
 # Weight of Evidence (WoE) & Information Value (IV)
 # ---------------------------------------------------------------------------
 
+
 def compute_woe_iv(
     feature: pd.Series,
     target: pd.Series,
@@ -85,10 +86,14 @@ def compute_woe_iv(
     binned = binned.astype(str)
 
     df_tmp = pd.DataFrame({"bin": binned, "y": y})
-    grouped = df_tmp.groupby("bin", observed=False)["y"].agg(
-        total="count",
-        bad="sum",
-    ).reset_index()
+    grouped = (
+        df_tmp.groupby("bin", observed=False)["y"]
+        .agg(
+            total="count",
+            bad="sum",
+        )
+        .reset_index()
+    )
     grouped["good"] = grouped["total"] - grouped["bad"]
 
     total_good = float(grouped["good"].sum())
@@ -117,10 +122,8 @@ def fit_woe_binner(
     iv_rows = []
 
     for col in feature_names:
-        bin_df, iv_val, edges = compute_woe_iv(
-            X_train[col], y_train, n_bins=n_bins, smoothing=smoothing
-        )
-        woe_map = dict(zip(bin_df["bin"], bin_df["woe"]))
+        bin_df, iv_val, edges = compute_woe_iv(X_train[col], y_train, n_bins=n_bins, smoothing=smoothing)
+        woe_map = dict(zip(bin_df["bin"], bin_df["woe"], strict=False))
         binner[col] = {
             "edges": edges,
             "woe_map": woe_map,
@@ -137,12 +140,14 @@ def fit_woe_binner(
         else:
             strength = "Very Strong (check leakage)"
 
-        iv_rows.append({
-            "feature": col,
-            "iv": round(iv_val, 4),
-            "n_bins": len(bin_df),
-            "predictive_power": strength,
-        })
+        iv_rows.append(
+            {
+                "feature": col,
+                "iv": round(iv_val, 4),
+                "n_bins": len(bin_df),
+                "predictive_power": strength,
+            }
+        )
 
     iv_df = pd.DataFrame(iv_rows).sort_values("iv", ascending=False).reset_index(drop=True)
     return binner, iv_df
@@ -192,6 +197,7 @@ def plot_iv_chart(iv_df: pd.DataFrame, save_dir: Path = FIGURES_DIR) -> Path:
 # Credit Scorecard (Logistic Regression on WoE -> Points)
 # ---------------------------------------------------------------------------
 
+
 class CreditScorecard:
     """Standard points-based credit scorecard built on WoE logistic regression."""
 
@@ -217,9 +223,7 @@ class CreditScorecard:
 
     def fit(self, X_train: pd.DataFrame, y_train: pd.Series) -> "CreditScorecard":
         self.feature_names = list(X_train.columns)
-        self.binner, self.iv_table = fit_woe_binner(
-            X_train, y_train, self.feature_names, n_bins=self.n_bins
-        )
+        self.binner, self.iv_table = fit_woe_binner(X_train, y_train, self.feature_names, n_bins=self.n_bins)
         X_woe = transform_woe(X_train, self.binner)
         self.lr.fit(X_woe, y_train)
         return self
@@ -247,7 +251,7 @@ class CreditScorecard:
         base_points = float(self.offset - self.factor * self.lr.intercept_[0])
         feature_points = {
             feat: round(float(-self.factor * coef * X_woe[feat].iloc[0]), 2)
-            for feat, coef in zip(self.feature_names, self.lr.coef_[0])
+            for feat, coef in zip(self.feature_names, self.lr.coef_[0], strict=False)
         }
         total_score = round(base_points + sum(feature_points.values()), 1)
         return {
@@ -261,6 +265,7 @@ class CreditScorecard:
 # ---------------------------------------------------------------------------
 # Population Stability Index (PSI)
 # ---------------------------------------------------------------------------
+
 
 def compute_psi(
     expected: np.ndarray | pd.Series,
@@ -300,6 +305,7 @@ def compute_psi(
 # ---------------------------------------------------------------------------
 # Monotonic-Constrained XGBoost
 # ---------------------------------------------------------------------------
+
 
 def get_monotone_constraints(feature_names: list[str]) -> tuple[int, ...]:
     """Return XGBoost monotone_constraints tuple (+1, -1, 0) for CreditWise features."""
@@ -348,8 +354,11 @@ def run_scorecard_and_monotonic_analysis() -> None:
         X, y, test_size=TEST_SIZE, random_state=RANDOM_SEED, stratify=y
     )
     X_train, _, y_train, _ = train_test_split(
-        X_train_full, y_train_full,
-        test_size=CALIBRATION_SIZE, random_state=RANDOM_SEED, stratify=y_train_full,
+        X_train_full,
+        y_train_full,
+        test_size=CALIBRATION_SIZE,
+        random_state=RANDOM_SEED,
+        stratify=y_train_full,
     )
 
     # 1. Fit WoE + IV + Logistic Regression Scorecard on X_train only
@@ -389,10 +398,19 @@ def run_scorecard_and_monotonic_analysis() -> None:
     cv = StratifiedKFold(n_splits=CV_FOLDS, shuffle=True, random_state=RANDOM_SEED)
     cv_unc = cross_val_score(
         XGBClassifier(
-            n_estimators=200, max_depth=5, learning_rate=0.1,
-            scale_pos_weight=1, eval_metric="logloss", random_state=RANDOM_SEED, verbosity=0,
+            n_estimators=200,
+            max_depth=5,
+            learning_rate=0.1,
+            scale_pos_weight=1,
+            eval_metric="logloss",
+            random_state=RANDOM_SEED,
+            verbosity=0,
         ),
-        X_train_tf, y_train.values, cv=cv, scoring="roc_auc", n_jobs=-1,
+        X_train_tf,
+        y_train.values,
+        cv=cv,
+        scoring="roc_auc",
+        n_jobs=-1,
     )
     cv_con = cross_val_score(constrained, X_train_tf, y_train.values, cv=cv, scoring="roc_auc", n_jobs=-1)
 
@@ -407,20 +425,25 @@ def run_scorecard_and_monotonic_analysis() -> None:
         yp = est.predict_proba(X_test_tf)[:, 1]
         y_hat = (yp >= 0.5).astype(int)
         m = compute_metrics(label, y_test.values, y_hat, yp, compute_ci=False)
-        rows.append({
-            "Model": label,
-            "CV_ROC_AUC_Mean": round(float(cv_sc.mean()), 4),
-            "CV_ROC_AUC_Std": round(float(cv_sc.std()), 4),
-            "Test_ROC_AUC": m["roc_auc"],
-            "KS": round(compute_ks_statistic(y_test.values, yp), 4),
-            "Brier_Score": m["brier_score"],
-            "Log_Loss": m["log_loss"],
-        })
+        rows.append(
+            {
+                "Model": label,
+                "CV_ROC_AUC_Mean": round(float(cv_sc.mean()), 4),
+                "CV_ROC_AUC_Std": round(float(cv_sc.std()), 4),
+                "Test_ROC_AUC": m["roc_auc"],
+                "KS": round(compute_ks_statistic(y_test.values, yp), 4),
+                "Brier_Score": m["brier_score"],
+                "Log_Loss": m["log_loss"],
+            }
+        )
 
     df_mono = pd.DataFrame(rows)
     df_mono.to_csv(MONOTONIC_COMPARISON_FILE, index=False)
-    logger.info("Monotonic vs Unconstrained comparison saved: %s\n%s",
-                MONOTONIC_COMPARISON_FILE, df_mono.to_string(index=False))
+    logger.info(
+        "Monotonic vs Unconstrained comparison saved: %s\n%s",
+        MONOTONIC_COMPARISON_FILE,
+        df_mono.to_string(index=False),
+    )
 
 
 if __name__ == "__main__":

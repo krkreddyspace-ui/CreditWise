@@ -87,15 +87,15 @@ EXPECTED_FEATURE_COLUMNS = [
 # ---------------------------------------------------------------------------
 # Train / test split
 # ---------------------------------------------------------------------------
-TEST_SIZE = 0.20          # 80 / 20 split
-CALIBRATION_SIZE = 0.20   # 20% of training split held out for probability calibration
-STRATIFY_SPLIT = True     # stratify on target
+TEST_SIZE = 0.20  # 80 / 20 split
+CALIBRATION_SIZE = 0.20  # 20% of training split held out for probability calibration
+STRATIFY_SPLIT = True  # stratify on target
 
 # ---------------------------------------------------------------------------
 # Cross-validation
 # ---------------------------------------------------------------------------
 CV_FOLDS = 5
-CV_SCORING = "roc_auc"    # primary CV metric
+CV_SCORING = "roc_auc"  # primary CV metric
 BOOTSTRAP_RESAMPLES = 1000
 APPROVAL_RATES = (0.70, 0.80, 0.90)
 
@@ -110,10 +110,10 @@ SCORECARD_BASE_ODDS = 50.0
 # Cost-based decision threshold parameters (ASSUMPTIONS — academic unit economics)
 # ---------------------------------------------------------------------------
 DECISION_ASSUMPTIONS = {
-    "loan_amount": 10000.0,       # ASSUMPTION: average unsecured loan size ($)
-    "interest_margin": 0.12,      # ASSUMPTION: net interest margin on performing loan
-    "lgd": 0.60,                  # ASSUMPTION: loss given default
-    "review_cost": 150.0,         # ASSUMPTION: manual underwriting review cost ($)
+    "loan_amount": 10000.0,  # ASSUMPTION: average unsecured loan size ($)
+    "interest_margin": 0.12,  # ASSUMPTION: net interest margin on performing loan
+    "lgd": 0.60,  # ASSUMPTION: loss given default
+    "review_cost": 150.0,  # ASSUMPTION: manual underwriting review cost ($)
     "review_capture_rate": 0.40,  # ASSUMPTION: fraction of defaults prevented by manual review
 }
 
@@ -134,8 +134,8 @@ DEFAULT_RATE_LIMIT_PER_MIN = 120
 # These are documented defaults; they are NOT universal banking thresholds.
 # ---------------------------------------------------------------------------
 RISK_THRESHOLDS = {
-    "low_max": 0.30,    # [0.00, 0.30)  → Low Risk
-    "medium_max": 0.60, # [0.30, 0.60)  → Medium Risk
+    "low_max": 0.30,  # [0.00, 0.30)  → Low Risk
+    "medium_max": 0.60,  # [0.30, 0.60)  → Medium Risk
     # >= 0.60           → High Risk
 }
 
@@ -207,8 +207,8 @@ PSI_ALERT_THRESHOLD = 0.25
 # ---------------------------------------------------------------------------
 # SHAP settings
 # ---------------------------------------------------------------------------
-SHAP_BACKGROUND_SAMPLES = 100   # samples for KernelExplainer background
-SHAP_MAX_DISPLAY = 15           # max features shown in summary plot
+SHAP_BACKGROUND_SAMPLES = 100  # samples for KernelExplainer background
+SHAP_MAX_DISPLAY = 15  # max features shown in summary plot
 
 # ---------------------------------------------------------------------------
 # Fairness analysis settings

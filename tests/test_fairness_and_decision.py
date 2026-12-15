@@ -6,7 +6,11 @@ CreditWise — Phase 4 Cost-Based Decision & Fairness Audit Tests
 import numpy as np
 import pandas as pd
 
-from src.decision import compare_thresholds_on_test, expected_profit_per_applicant, optimize_decision_thresholds
+from src.decision import (
+    compare_thresholds_on_test,
+    expected_profit_per_applicant,
+    optimize_decision_thresholds,
+)
 from src.fairness import compute_fairness_summary, compute_group_metrics
 
 
@@ -38,7 +42,9 @@ def test_fairness_consistent_threshold_ratio_and_cis():
     y_pred_mismatched = (y_prob >= 0.50).astype(int)
     groups = pd.Series(["Under 30"] * 100 + ["30-60"] * 100 + ["Over 60"] * 100)
 
-    df_g = compute_group_metrics(y_true, y_pred_mismatched, y_prob, groups, "Age Group", threshold=0.30, n_bootstrap=50)
+    df_g = compute_group_metrics(
+        y_true, y_pred_mismatched, y_prob, groups, "Age Group", threshold=0.30, n_bootstrap=50
+    )
     assert (df_g["threshold"] == 0.30).all()
     assert "sel_rate_95_ci" in df_g.columns
     assert "tpr_95_ci" in df_g.columns

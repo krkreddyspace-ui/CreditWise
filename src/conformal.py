@@ -6,8 +6,9 @@ held-out calibration split and evaluates empirical coverage on the test set.
 """
 
 import json
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 import numpy as np
 
@@ -89,7 +90,7 @@ def load_conformal_quantiles(path: Path = CONFORMAL_QUANTILES_FILE) -> dict[str,
                 data = json.load(f)
             if "quantiles" in data:
                 return data["quantiles"]
-        except Exception:
+        except (OSError, json.JSONDecodeError, KeyError, TypeError):
             pass
     return {"90": DEFAULT_CONFORMAL_QUANTILE_90, "95": DEFAULT_CONFORMAL_QUANTILE_95}
 

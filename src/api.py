@@ -7,21 +7,21 @@ constrained counterfactual recourse, executive narratives, PDF dossiers,
 and model/version metadata.
 """
 
-from collections import defaultdict
 import datetime
 import json
 import logging
 import os
-from pathlib import Path
 import subprocess
 import sys
 import time
+from collections import defaultdict
+from pathlib import Path
 from typing import Any
 
+import pandas as pd
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
-import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
 
 logger = logging.getLogger(__name__)
@@ -75,7 +75,7 @@ def _get_git_sha() -> str:
             text=True,
         )
         return out.strip()
-    except Exception:
+    except (subprocess.SubprocessError, OSError):
         return "unknown"
 
 
@@ -87,6 +87,17 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc",
 )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Log full traceback server-side and return a sanitized 500 without raw exception text."""
+    logger.exception("Unhandled server error on %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": "Internal server error."},
+    )
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -133,16 +144,25 @@ async def security_and_logging_middleware(request: Request, call_next):
         timestamps.append(now)
         _rate_limit_buckets[client_ip] = timestamps
 
-    response = await call_next(request)
+    try:
+        response = await call_next(request)
+    except Exception:  # noqa: BLE001 — global boundary logs traceback and returns sanitized 500
+        logger.exception("Unhandled server error on %s %s", request.method, path)
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={"detail": "Internal server error."},
+        )
     duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     logger.info(
-        json.dumps({
-            "method": request.method,
-            "path": path,
-            "status_code": response.status_code,
-            "duration_ms": duration_ms,
-            "client_ip": client_ip,
-        })
+        json.dumps(
+            {
+                "method": request.method,
+                "path": path,
+                "status_code": response.status_code,
+                "duration_ms": duration_ms,
+                "client_ip": client_ip,
+            }
+        )
     )
     return response
 
@@ -152,12 +172,18 @@ _artefacts_cache: dict[str, Any] = {}
 
 
 def get_system_artefacts() -> dict[str, Any]:
-    """Lazy loader for system artifacts (preprocessing pipeline, model, features)."""
+    """Lazy loader for system artifacts (reloads automatically if champion pointer changes)."""
+    from src.registry import get_champion_dir
+
+    champ_key = str(get_champion_dir() or "")
+    if _artefacts_cache and _artefacts_cache.get("_champion_dir") != champ_key:
+        _artefacts_cache.clear()
     if not _artefacts_cache:
         try:
             artefacts = load_artefacts(use_calibrated=True)
             _artefacts_cache.update(artefacts)
-        except Exception as e:
+            _artefacts_cache["_champion_dir"] = champ_key
+        except (FileNotFoundError, OSError, ValueError, RuntimeError) as e:
             logger.exception("Failed to load CreditWise model artefacts: %s", e)
             raise RuntimeError("Model artefacts unavailable.") from e
     return _artefacts_cache
@@ -168,13 +194,17 @@ class ApplicantProfile(BaseModel):
 
     RevolvingUtilizationOfUnsecuredLines: float = Field(..., ge=0.0, le=100.0)
     age: int = Field(..., ge=18, le=110)
-    NumberOfTime30_59DaysPastDueNotWorse: int = Field(0, ge=0, le=50, alias="NumberOfTime30-59DaysPastDueNotWorse")
+    NumberOfTime30_59DaysPastDueNotWorse: int = Field(
+        0, ge=0, le=50, alias="NumberOfTime30-59DaysPastDueNotWorse"
+    )
     DebtRatio: float = Field(..., ge=0.0, le=100.0)
     MonthlyIncome: float | None = Field(5500.0, ge=0.0)
     NumberOfOpenCreditLinesAndLoans: int = Field(..., ge=0, le=100)
     NumberOfTimes90DaysLate: int = Field(0, ge=0, le=50)
     NumberRealEstateLoansOrLines: int = Field(..., ge=0, le=50)
-    NumberOfTime60_89DaysPastDueNotWorse: int = Field(0, ge=0, le=50, alias="NumberOfTime60-89DaysPastDueNotWorse")
+    NumberOfTime60_89DaysPastDueNotWorse: int = Field(
+        0, ge=0, le=50, alias="NumberOfTime60-89DaysPastDueNotWorse"
+    )
     NumberOfDependents: int | None = Field(1, ge=0, le=20)
 
     def to_raw_dict(self) -> dict[str, Any]:
@@ -286,93 +316,88 @@ def health_check():
             "features_count": len(arts.get("feature_names", [])),
             "pipeline_ready": arts.get("pipeline") is not None,
         }
-    except Exception as e:
+    except (RuntimeError, FileNotFoundError, OSError) as e:
         logger.exception("Health check failed: %s", e)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Service unavailable: model artefacts not ready.",
-        )
+        ) from e
 
 
 @app.get("/version", tags=["System Information"])
 def get_version():
-    """Returns model version, git SHA, and training date."""
-    try:
-        arts = get_system_artefacts()
-        meta = arts.get("metadata", {})
-        training_date = meta.get("training_date")
-        if not training_date and MODEL_METADATA_FILE.exists():
-            mtime = MODEL_METADATA_FILE.stat().st_mtime
-            training_date = datetime.datetime.fromtimestamp(mtime, tz=datetime.timezone.utc).isoformat()
-        return {
-            "api_version": app.version,
-            "model_name": meta.get("best_model_name", "Unknown"),
-            "model_version": meta.get("model_version", "1.0.0"),
-            "git_sha": _get_git_sha(),
-            "training_date": training_date or "unknown",
-        }
-    except Exception as e:
-        raise _handle_unexpected_error("GET /version", e)
+    """Returns model name, version, training date, git SHA, dataset hash, and metrics."""
+    arts = get_system_artefacts()
+    meta = arts.get("metadata", {})
+    training_date = meta.get("training_date")
+    if not training_date and MODEL_METADATA_FILE.exists():
+        mtime = MODEL_METADATA_FILE.stat().st_mtime
+        training_date = datetime.datetime.fromtimestamp(mtime, tz=datetime.UTC).isoformat()
+    return {
+        "api_version": app.version,
+        "model_name": meta.get("best_model_name", "Unknown"),
+        "model_version": meta.get("model_version", "1.0.0"),
+        "git_sha": _get_git_sha(),
+        "training_date": training_date or "unknown",
+        "dataset_hash": meta.get("dataset_hash", "unknown"),
+        "metrics": meta.get("all_metrics", []),
+    }
 
 
 @app.get("/model/info", tags=["System Information"])
 def get_model_info():
     """Returns loaded model metadata, feature list, and risk thresholds."""
-    try:
-        arts = get_system_artefacts()
-        meta = arts.get("metadata", {})
-        return {
-            "best_model_name": meta.get("best_model_name", "Unknown"),
-            "feature_count": len(arts.get("feature_names", [])),
-            "feature_names": arts.get("feature_names", []),
-            "risk_thresholds": RISK_THRESHOLDS,
-            "dataset_size": meta.get("dataset_size"),
-            "train_set_size": meta.get("train_set_size"),
-            "cal_set_size": meta.get("cal_set_size"),
-            "test_set_size": meta.get("test_set_size"),
-            "random_seed": meta.get("random_seed"),
-        }
-    except Exception as e:
-        raise _handle_unexpected_error("GET /model/info", e)
+    arts = get_system_artefacts()
+    meta = arts.get("metadata", {})
+    return {
+        "best_model_name": meta.get("best_model_name", "Unknown"),
+        "feature_count": len(arts.get("feature_names", [])),
+        "feature_names": arts.get("feature_names", []),
+        "risk_thresholds": RISK_THRESHOLDS,
+        "dataset_size": meta.get("dataset_size"),
+        "train_set_size": meta.get("train_set_size"),
+        "cal_set_size": meta.get("cal_set_size"),
+        "test_set_size": meta.get("test_set_size"),
+        "random_seed": meta.get("random_seed"),
+    }
 
 
 @app.get("/model/performance", tags=["System Information"])
 def get_model_performance():
     """Returns model comparison metrics, calibration, and conformal evaluation results."""
-    try:
-        arts = get_system_artefacts()
-        meta = arts.get("metadata", {})
+    arts = get_system_artefacts()
+    meta = arts.get("metadata", {})
 
-        cal_results = {}
-        if CALIBRATION_RESULTS_FILE.exists():
-            with open(CALIBRATION_RESULTS_FILE) as f:
-                cal_results = json.load(f)
+    cal_results = {}
+    if CALIBRATION_RESULTS_FILE.exists():
+        with open(CALIBRATION_RESULTS_FILE, encoding="utf-8") as f:
+            cal_results = json.load(f)
 
-        conformal_results = {}
-        if CONFORMAL_QUANTILES_FILE.exists():
-            with open(CONFORMAL_QUANTILES_FILE) as f:
-                conformal_results = json.load(f)
+    conformal_results = {}
+    if CONFORMAL_QUANTILES_FILE.exists():
+        with open(CONFORMAL_QUANTILES_FILE, encoding="utf-8") as f:
+            conformal_results = json.load(f)
 
-        return {
-            "best_model_name": meta.get("best_model_name"),
-            "models": meta.get("all_metrics", []),
-            "calibration": cal_results,
-            "conformal": conformal_results,
-        }
-    except Exception as e:
-        raise _handle_unexpected_error("GET /model/performance", e)
+    return {
+        "best_model_name": meta.get("best_model_name"),
+        "models": meta.get("all_metrics", []),
+        "calibration": cal_results,
+        "conformal": conformal_results,
+    }
 
 
 @app.post("/predict", response_model=SinglePredictionResponse, tags=["Inference"])
 def predict_applicant_risk(profile: ApplicantProfile):
     """Computes default probability and risk classification for a single loan applicant."""
     try:
+        arts = get_system_artefacts()
         validated = validate_applicant_input(profile.to_raw_dict())
         res = predict_single(validated, use_calibrated=True)
         prob = res["default_probability"]
+        model_ver = str(arts.get("metadata", {}).get("model_version", "1.0.0"))
         try:
-            log_prediction(validated, prob, res["risk_label"])
-        except Exception as log_err:
+            log_prediction(validated, prob, res["risk_label"], model_version=model_ver)
+        except Exception as log_err:  # noqa: BLE001 — best-effort monitoring write must not fail inference
             logger.warning("Monitoring log failed: %s", log_err)
         return SinglePredictionResponse(
             probability=prob,
@@ -382,9 +407,7 @@ def predict_applicant_risk(profile: ApplicantProfile):
             disclaimer=APP_DISCLAIMER,
         )
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    except Exception as e:
-        raise _handle_unexpected_error("POST /predict", e)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
 
 
 @app.post("/predict/batch", response_model=BatchPredictionResponse, tags=["Inference"])
@@ -402,17 +425,20 @@ def predict_batch_applicants(batch: BatchPredictionRequest):
         )
 
     try:
+        arts = get_system_artefacts()
         validated_rows = [validate_applicant_input(a.to_raw_dict()) for a in batch.applicants]
         df_batch = pd.DataFrame(validated_rows)
         scored_df = predict_batch(df_batch, use_calibrated=True)
+        model_ver = str(arts.get("metadata", {}).get("model_version", "1.0.0"))
 
         try:
             log_predictions_batch(
                 validated_rows,
                 scored_df["default_probability"].tolist(),
                 scored_df["risk_label"].tolist(),
+                model_version=model_ver,
             )
-        except Exception as log_err:
+        except Exception as log_err:  # noqa: BLE001 — best-effort monitoring write must not fail inference
             logger.warning("Batch monitoring log failed: %s", log_err)
 
         responses = []
@@ -420,6 +446,7 @@ def predict_batch_applicants(batch: BatchPredictionRequest):
             scored_df["default_probability"],
             scored_df["risk_category"],
             scored_df["risk_label"],
+            strict=True,
         ):
             p = float(prob)
             responses.append(
@@ -433,9 +460,7 @@ def predict_batch_applicants(batch: BatchPredictionRequest):
             )
         return BatchPredictionResponse(total_processed=len(responses), predictions=responses)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    except Exception as e:
-        raise _handle_unexpected_error("POST /predict/batch", e)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
 
 
 @app.post("/explain", response_model=ExplanationResponse, tags=["Explainability"])
@@ -466,9 +491,7 @@ def explain_applicant_risk(profile: ApplicantProfile):
             top_contributing_factors=impacts,
         )
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    except Exception as e:
-        raise _handle_unexpected_error("POST /explain", e)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
 
 
 @app.post("/conformal", response_model=ConformalResponse, tags=["Uncertainty Quantification"])
@@ -480,9 +503,7 @@ def evaluate_conformal_uncertainty(profile: ApplicantProfile, confidence_level: 
         res = calculate_conformal_interval(pred_res["default_probability"], confidence_level=confidence_level)
         return ConformalResponse(**res)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    except Exception as e:
-        raise _handle_unexpected_error("POST /conformal", e)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
 
 
 @app.post("/recourse", response_model=RecourseResponse, tags=["Explainability"])
@@ -496,9 +517,7 @@ def get_actionable_recourse(profile: ApplicantProfile, target_threshold: float =
         )
         return RecourseResponse(**res)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    except Exception as e:
-        raise _handle_unexpected_error("POST /recourse", e)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
 
 
 @app.post("/narrative", response_model=NarrativeResponse, tags=["Explainability"])
@@ -518,9 +537,7 @@ def get_executive_narrative(profile: ApplicantProfile):
         )
         return NarrativeResponse(**narrative)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    except Exception as e:
-        raise _handle_unexpected_error("POST /narrative", e)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
 
 
 @app.post("/dossier/pdf", tags=["Reporting"])
@@ -558,11 +575,10 @@ def download_pdf_dossier(profile: ApplicantProfile):
             headers={"Content-Disposition": "attachment; filename=CreditWise_Audit_Dossier.pdf"},
         )
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    except Exception as e:
-        raise _handle_unexpected_error("POST /dossier/pdf", e)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
 
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run("src.api:app", host="0.0.0.0", port=8000, reload=True)

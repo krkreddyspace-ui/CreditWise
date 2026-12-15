@@ -33,7 +33,7 @@ from typing import Any
 
 import matplotlib
 
-matplotlib.use("Agg")   # non-interactive backend for server/script use
+matplotlib.use("Agg")  # non-interactive backend for server/script use
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -72,6 +72,7 @@ FEATURE_DESCRIPTIONS: dict[str, str] = {
 # ---------------------------------------------------------------------------
 # Explainer factory
 # ---------------------------------------------------------------------------
+
 
 def build_explainer(
     model,
@@ -129,8 +130,8 @@ def build_explainer(
 
     else:
         logger.warning(
-            "Model type '%s' not natively supported — falling back to "
-            "KernelExplainer (this may be slow).", model_type
+            "Model type '%s' not natively supported — falling back to KernelExplainer (this may be slow).",
+            model_type,
         )
         background = shap.sample(X_background, SHAP_BACKGROUND_SAMPLES)
         explainer = shap.KernelExplainer(
@@ -145,6 +146,7 @@ def build_explainer(
 # ---------------------------------------------------------------------------
 # Global explanations
 # ---------------------------------------------------------------------------
+
 
 def compute_shap_values(
     explainer: shap.Explainer,
@@ -208,10 +210,16 @@ def global_feature_importance(
         Sorted by importance descending.
     """
     mean_abs = np.abs(shap_values.values).mean(axis=0)
-    df = pd.DataFrame({
-        "feature": feature_names,
-        "mean_abs_shap": mean_abs,
-    }).sort_values("mean_abs_shap", ascending=False).reset_index(drop=True)
+    df = (
+        pd.DataFrame(
+            {
+                "feature": feature_names,
+                "mean_abs_shap": mean_abs,
+            }
+        )
+        .sort_values("mean_abs_shap", ascending=False)
+        .reset_index(drop=True)
+    )
     return df
 
 
@@ -290,6 +298,7 @@ def plot_shap_bar_importance(
 # Local explanations (individual applicant)
 # ---------------------------------------------------------------------------
 
+
 def explain_single(
     explainer_or_model: Any,
     x_single_or_input: Any,
@@ -327,7 +336,7 @@ def explain_single(
         # Transform single input row
         df_single = pd.DataFrame([raw_dict])
         df_eng = engineer_features(df_single)
-        
+
         # Ensure column ordering matching pipeline expectations
         if target_features:
             df_eng = df_eng[target_features]
@@ -359,23 +368,31 @@ def explain_single(
     # Handle multi-class / 3D output
     if hasattr(shap_exp, "values") and shap_exp.values.ndim == 3:
         sv = shap_exp.values[0, :, 1]
-        bv = float(shap_exp.base_values[0, 1]) if shap_exp.base_values.ndim > 1 \
+        bv = (
+            float(shap_exp.base_values[0, 1])
+            if shap_exp.base_values.ndim > 1
             else float(shap_exp.base_values[0])
+        )
     elif hasattr(shap_exp, "values"):
         sv = shap_exp.values[0]
-        bv = float(shap_exp.base_values[0]) if np.ndim(shap_exp.base_values) > 0 \
+        bv = (
+            float(shap_exp.base_values[0])
+            if np.ndim(shap_exp.base_values) > 0
             else float(shap_exp.base_values)
+        )
     else:
         sv = shap_exp[0]
         bv = 0.0
 
     raw_prediction = float(bv + sv.sum())
     model_type = type(explainer).__name__
-    output_space = "log-odds (margin)" if model_type in ("TreeExplainer", "LinearExplainer") else "probability"
+    output_space = (
+        "log-odds (margin)" if model_type in ("TreeExplainer", "LinearExplainer") else "probability"
+    )
 
     feat_names = target_features if target_features else [f"feature_{i}" for i in range(len(sv))]
 
-    contributions = [
+    contributions: list[dict[str, Any]] = [
         {
             "feature": feat_names[i],
             "feature_value": float(x_single[0, i]) if x_single.ndim == 2 else float(x_single[i]),
@@ -397,7 +414,9 @@ def explain_single(
         "output_space": output_space,
         "feature_names": feat_names,
         "raw_sv": [float(v) for v in sv],
-        "x_values": [float(x_single[0, i]) if x_single.ndim == 2 else float(x_single[i]) for i in range(len(sv))],
+        "x_values": [
+            float(x_single[0, i]) if x_single.ndim == 2 else float(x_single[i]) for i in range(len(sv))
+        ],
         "contributions": contributions[:top_n],
         "shap_values": shap_values_dict,
         "top_increasing": top_increasing,
@@ -462,7 +481,8 @@ def plot_local_waterfall(
         exp = shap.Explanation(
             values=shap_exp.values[0, :, 1],
             base_values=float(shap_exp.base_values[0, 1])
-            if shap_exp.base_values.ndim > 1 else float(shap_exp.base_values[0]),
+            if shap_exp.base_values.ndim > 1
+            else float(shap_exp.base_values[0]),
             data=shap_exp.data[0],
             feature_names=feature_names,
         )
@@ -474,7 +494,7 @@ def plot_local_waterfall(
             feature_names=feature_names,
         )
 
-    fig = plt.figure(figsize=(10, 6))
+    plt.figure(figsize=(10, 6))
     shap.plots.waterfall(exp, max_display=12, show=False)
     plt.title(f"SHAP Explanation — {applicant_id}", fontsize=12)
     plt.tight_layout()

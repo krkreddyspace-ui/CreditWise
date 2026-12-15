@@ -68,3 +68,23 @@ research purposes. Please review the Kaggle competition terms before use.
 
 CreditWise is an academic prototype. It does NOT use real personal financial
 information and does NOT store any applicant data.
+
+---
+
+## Secondary Benchmark Dataset — UCI Statlog German Credit
+
+**Source**: [UCI Machine Learning Repository — Statlog (German Credit Data)](https://archive.ics.uci.edu/ml/datasets/statlog+(german+credit+data))
+
+### Download Instructions
+
+```bash
+curl -L -o data/raw/german.data https://archive.ics.uci.edu/ml/machine-learning-databases/statlog/german/german.data
+```
+
+- **Format**: 1,000 rows × 21 whitespace-separated columns (7 numeric, 13 categorical, 1 target).
+- **Target Mapping**: Raw UCI values `1` (Good) → `0` and `2` (Bad / Default) → `1` (`SeriousDlqin2yrs` unified target name).
+- **Protected Attribute Note**: Column `personal_status_sex` (`A91`–`A95`) in the 1994 German dataset conflates marital status and sex (`A91/A93/A94` = Male, `A92/A95` = Female). Fairness outputs for this column are labelled accordingly.
+- **Run Command**:
+  ```bash
+  python -m src.train --dataset german_credit
+  ```

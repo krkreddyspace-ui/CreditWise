@@ -92,6 +92,7 @@ logger = logging.getLogger(__name__)
 # Model definitions — baseline configurations
 # ---------------------------------------------------------------------------
 
+
 def get_baseline_models() -> dict:
     """Return unfitted baseline model instances.
 
@@ -121,7 +122,7 @@ def get_baseline_models() -> dict:
             n_estimators=200,
             max_depth=5,
             learning_rate=0.1,
-            scale_pos_weight=10,   # approximate imbalance ratio
+            scale_pos_weight=10,  # approximate imbalance ratio
             eval_metric="logloss",
             random_state=RANDOM_SEED,
             verbosity=0,
@@ -150,6 +151,7 @@ def get_baseline_models() -> dict:
 # Cross-validation
 # ---------------------------------------------------------------------------
 
+
 def cross_validate_models(
     models: dict,
     X_train: np.ndarray,
@@ -172,7 +174,11 @@ def cross_validate_models(
         }
         logger.info(
             "  %s  CV %s = %.4f ± %.4f  (%.1fs)",
-            name, scoring, scores.mean(), scores.std(), elapsed,
+            name,
+            scoring,
+            scores.mean(),
+            scores.std(),
+            elapsed,
         )
 
     return cv_results
@@ -200,40 +206,72 @@ def compare_imbalance_strategies(
     for strategy in IMBALANCE_STRATEGIES:
         if strategy == "none":
             est = XGBClassifier(
-                n_estimators=100, max_depth=5, learning_rate=0.1,
-                scale_pos_weight=1, eval_metric="logloss", random_state=RANDOM_SEED, verbosity=0,
+                n_estimators=100,
+                max_depth=5,
+                learning_rate=0.1,
+                scale_pos_weight=1,
+                eval_metric="logloss",
+                random_state=RANDOM_SEED,
+                verbosity=0,
             )
         elif strategy == "class_weight":
             est = XGBClassifier(
-                n_estimators=100, max_depth=5, learning_rate=0.1,
-                scale_pos_weight=10, eval_metric="logloss", random_state=RANDOM_SEED, verbosity=0,
+                n_estimators=100,
+                max_depth=5,
+                learning_rate=0.1,
+                scale_pos_weight=10,
+                eval_metric="logloss",
+                random_state=RANDOM_SEED,
+                verbosity=0,
             )
         elif strategy == "smote":
-            est = ImbPipeline([
-                ("sampler", SMOTE(random_state=RANDOM_SEED)),
-                ("clf", XGBClassifier(
-                    n_estimators=100, max_depth=5, learning_rate=0.1,
-                    eval_metric="logloss", random_state=RANDOM_SEED, verbosity=0,
-                )),
-            ])
+            est = ImbPipeline(
+                [
+                    ("sampler", SMOTE(random_state=RANDOM_SEED)),
+                    (
+                        "clf",
+                        XGBClassifier(
+                            n_estimators=100,
+                            max_depth=5,
+                            learning_rate=0.1,
+                            eval_metric="logloss",
+                            random_state=RANDOM_SEED,
+                            verbosity=0,
+                        ),
+                    ),
+                ]
+            )
         elif strategy == "random_oversample":
-            est = ImbPipeline([
-                ("sampler", RandomOverSampler(random_state=RANDOM_SEED)),
-                ("clf", XGBClassifier(
-                    n_estimators=100, max_depth=5, learning_rate=0.1,
-                    eval_metric="logloss", random_state=RANDOM_SEED, verbosity=0,
-                )),
-            ])
+            est = ImbPipeline(
+                [
+                    ("sampler", RandomOverSampler(random_state=RANDOM_SEED)),
+                    (
+                        "clf",
+                        XGBClassifier(
+                            n_estimators=100,
+                            max_depth=5,
+                            learning_rate=0.1,
+                            eval_metric="logloss",
+                            random_state=RANDOM_SEED,
+                            verbosity=0,
+                        ),
+                    ),
+                ]
+            )
         else:
             continue
 
         scores = cross_val_score(est, X_train, y_train, cv=cv, scoring=scoring, n_jobs=-1)
-        rows.append({
-            "strategy": strategy,
-            "cv_roc_auc_mean": round(float(scores.mean()), 4),
-            "cv_roc_auc_std": round(float(scores.std()), 4),
-        })
-        logger.info("Imbalance strategy [%s]: CV %s = %.4f ± %.4f", strategy, scoring, scores.mean(), scores.std())
+        rows.append(
+            {
+                "strategy": strategy,
+                "cv_roc_auc_mean": round(float(scores.mean()), 4),
+                "cv_roc_auc_std": round(float(scores.std()), 4),
+            }
+        )
+        logger.info(
+            "Imbalance strategy [%s]: CV %s = %.4f ± %.4f", strategy, scoring, scores.mean(), scores.std()
+        )
 
     df_imb = pd.DataFrame(rows).sort_values("cv_roc_auc_mean", ascending=False).reset_index(drop=True)
     IMBALANCE_COMPARISON_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -245,6 +283,7 @@ def compare_imbalance_strategies(
 # ---------------------------------------------------------------------------
 # Hyperparameter tuning
 # ---------------------------------------------------------------------------
+
 
 def tune_model(
     name: str,
@@ -322,7 +361,11 @@ def tune_model(
     best_est.fit(X_train, y_train)
     logger.info(
         "  %s Optuna best CV %s = %.4f  params = %s  (%.1fs)",
-        name, CV_SCORING, study.best_value, best_params, elapsed,
+        name,
+        CV_SCORING,
+        study.best_value,
+        best_params,
+        elapsed,
     )
     return best_est, best_params
 
@@ -330,6 +373,7 @@ def tune_model(
 # ---------------------------------------------------------------------------
 # Save artefacts
 # ---------------------------------------------------------------------------
+
 
 def save_artefacts(
     pipeline: Pipeline,
@@ -375,7 +419,8 @@ def save_artefacts(
 # Full training pipeline
 # ---------------------------------------------------------------------------
 
-def run_training_pipeline(tune_hyperparams: bool = False) -> None:
+
+def run_training_pipeline(tune_hyperparams: bool = False, version: str | None = None) -> None:
     """Execute the complete training pipeline end-to-end.
 
     Sequence
@@ -400,6 +445,7 @@ def run_training_pipeline(tune_hyperparams: bool = False) -> None:
 
     # 1. Load and clean (EDA-driven cleaning: drop duplicates, fix delinquency codes)
     from src.data_loader import clean_raw_data
+
     df = load_raw_data()
     df = clean_raw_data(df)
     logger.info("After cleaning: %d rows", len(df))
@@ -411,33 +457,37 @@ def run_training_pipeline(tune_hyperparams: bool = False) -> None:
 
     # 3. Split
     from src.config import TARGET_COLUMN
+
     X = df_eng[feature_names]
     y = df_eng[TARGET_COLUMN]
 
     from sklearn.model_selection import train_test_split
+
     X_train_full, X_test, y_train_full, y_test = train_test_split(
-        X, y,
+        X,
+        y,
         test_size=TEST_SIZE,
         random_state=RANDOM_SEED,
         stratify=y,
     )
     X_train, X_cal, y_train, y_cal = train_test_split(
-        X_train_full, y_train_full,
+        X_train_full,
+        y_train_full,
         test_size=CALIBRATION_SIZE,
         random_state=RANDOM_SEED,
         stratify=y_train_full,
     )
     logger.info(
         "Split — Train: %d rows | Calibration: %d rows | Test (isolated): %d rows",
-        len(X_train), len(X_cal), len(X_test),
+        len(X_train),
+        len(X_cal),
+        len(X_test),
     )
 
     # 4. Preprocessing — fit on train only
     # Use scaling so Logistic Regression works; tree models are unaffected
     preprocessing = build_preprocessing_pipeline(scale_features=True)
-    X_train_tf, X_test_tf, fitted_preprocessing = fit_pipeline(
-        preprocessing, X_train, X_test
-    )
+    X_train_tf, X_test_tf, fitted_preprocessing = fit_pipeline(preprocessing, X_train, X_test)
 
     # 5. Cross-validate all models on X_train_tf ONLY (never X_test)
     models = get_baseline_models()
@@ -447,7 +497,10 @@ def run_training_pipeline(tune_hyperparams: bool = False) -> None:
     best_name = select_best_model_by_cv(cv_results)
     logger.info(
         "Best model selected by CV %s: %s (%.4f ± %.4f)",
-        CV_SCORING, best_name, cv_results[best_name]["mean"], cv_results[best_name]["std"],
+        CV_SCORING,
+        best_name,
+        cv_results[best_name]["mean"],
+        cv_results[best_name]["std"],
     )
 
     # Imbalance strategy comparison inside CV on X_train_tf
@@ -518,14 +571,21 @@ def run_training_pipeline(tune_hyperparams: bool = False) -> None:
     joblib.dump(ref_payload, REFERENCE_STATS_FILE)
     logger.info("Reference distribution (%d rows) saved: %s", ref_n, REFERENCE_STATS_FILE)
 
-    # 9. Save
+    # 9. Save & register versioned model artefact
     import datetime as _dt
+
+    from src.registry import compute_dataset_hash, register_model_version
+
+    model_version = version or _dt.datetime.now(tz=_dt.UTC).strftime("v%Y%m%d_%H%M%S")
+    dataset_hash = compute_dataset_hash(df)
+
     metadata = {
         "all_metrics": all_metrics,
         "cv_results": cv_results,
         "selection_criterion": f"mean_{CV_FOLDS}fold_cv_{CV_SCORING}",
-        "training_date": _dt.datetime.now(tz=_dt.timezone.utc).isoformat(),
-        "model_version": "1.0.0",
+        "training_date": _dt.datetime.now(tz=_dt.UTC).isoformat(),
+        "model_version": model_version,
+        "dataset_hash": dataset_hash,
         "roc_auc": best_metrics["roc_auc"],
         "roc_auc_ci": [best_metrics["roc_auc_ci_low"], best_metrics["roc_auc_ci_high"]],
         "gini": best_metrics["gini"],
@@ -547,6 +607,17 @@ def run_training_pipeline(tune_hyperparams: bool = False) -> None:
         "cv_scoring": CV_SCORING,
     }
     save_artefacts(fitted_preprocessing, best_model, best_name, feature_names, metadata)
+    reg_dir = register_model_version(
+        version=model_version,
+        model=best_model,
+        calibrated_model=best_model,
+        pipeline=fitted_preprocessing,
+        feature_names=feature_names,
+        metadata={**metadata, "best_model_name": best_name},
+        metrics=all_metrics,
+        make_champion=True,
+    )
+    logger.info("Registered model version %s at %s", model_version, reg_dir)
 
     # 10. Log run to MLflow
     try:
@@ -556,30 +627,34 @@ def run_training_pipeline(tune_hyperparams: bool = False) -> None:
         mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
         mlflow.set_experiment(MLFLOW_EXPERIMENT_NAME)
         with mlflow.start_run(run_name=f"train_{best_name.lower().replace(' ', '_')}"):
-            mlflow.log_params({
-                "best_model_name": best_name,
-                "random_seed": RANDOM_SEED,
-                "test_size": TEST_SIZE,
-                "calibration_size": CALIBRATION_SIZE,
-                "cv_folds": CV_FOLDS,
-                "hyperparams_tuned": tune_hyperparams,
-                "n_features": len(feature_names),
-            })
-            mlflow.log_metrics({
-                "cv_roc_auc_mean": cv_results[best_name]["mean"],
-                "cv_roc_auc_std": cv_results[best_name]["std"],
-                "test_roc_auc": best_metrics["roc_auc"],
-                "test_gini": best_metrics["gini"],
-                "test_ks": best_metrics["ks"],
-                "test_pr_auc": best_metrics["pr_auc"],
-                "test_log_loss": best_metrics["log_loss"],
-                "test_brier_score": best_metrics["brier_score"],
-            })
+            mlflow.log_params(
+                {
+                    "best_model_name": best_name,
+                    "random_seed": RANDOM_SEED,
+                    "test_size": TEST_SIZE,
+                    "calibration_size": CALIBRATION_SIZE,
+                    "cv_folds": CV_FOLDS,
+                    "hyperparams_tuned": tune_hyperparams,
+                    "n_features": len(feature_names),
+                }
+            )
+            mlflow.log_metrics(
+                {
+                    "cv_roc_auc_mean": cv_results[best_name]["mean"],
+                    "cv_roc_auc_std": cv_results[best_name]["std"],
+                    "test_roc_auc": best_metrics["roc_auc"],
+                    "test_gini": best_metrics["gini"],
+                    "test_ks": best_metrics["ks"],
+                    "test_pr_auc": best_metrics["pr_auc"],
+                    "test_log_loss": best_metrics["log_loss"],
+                    "test_brier_score": best_metrics["brier_score"],
+                }
+            )
             if FIGURES_DIR.exists():
                 mlflow.log_artifacts(str(FIGURES_DIR), artifact_path="figures")
             mlflow.sklearn.log_model(best_model, name="model")
             logger.info("MLflow run logged to %s", MLFLOW_TRACKING_URI)
-    except Exception as ex_mlflow:
+    except Exception as ex_mlflow:  # noqa: BLE001 — optional MLflow tracking must not abort training
         logger.warning("MLflow logging skipped: %s", ex_mlflow)
 
     logger.info("Training pipeline complete.")
@@ -590,8 +665,21 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="CreditWise training pipeline")
     parser.add_argument(
-        "--tune", action="store_true",
-        help="Run Optuna hyperparameter tuning (30 trials, slower)."
+        "--dataset",
+        default="give_me_some_credit",
+        choices=["give_me_some_credit", "german_credit"],
+        help="Dataset to train & evaluate on.",
+    )
+    parser.add_argument(
+        "--tune", action="store_true", help="Run Optuna hyperparameter tuning (30 trials, slower)."
+    )
+    parser.add_argument(
+        "--version", default=None, help="Optional explicit semantic/timestamp version tag for registry."
     )
     args = parser.parse_args()
-    run_training_pipeline(tune_hyperparams=args.tune)
+    if args.dataset == "german_credit":
+        from src.datasets.runner import run_dataset_pipeline
+
+        run_dataset_pipeline("german_credit")
+    else:
+        run_training_pipeline(tune_hyperparams=args.tune, version=args.version)

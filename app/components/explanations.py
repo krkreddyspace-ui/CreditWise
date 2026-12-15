@@ -41,10 +41,7 @@ def render_local_shap_explanation(
             val_color = "var(--cw-muted)"
 
         user_val = raw_features.get(feat, "Engineered")
-        if isinstance(user_val, float):
-            user_val_str = f"{user_val:,.2f}"
-        else:
-            user_val_str = str(user_val)
+        user_val_str = f"{user_val:,.2f}" if isinstance(user_val, float) else str(user_val)
 
         desc = FEATURE_DESCRIPTIONS.get(feat, "Model input feature.")
 
@@ -55,7 +52,7 @@ def render_local_shap_explanation(
             f'<td class="cw-mono" style="padding: 0.65rem 0.5rem; color: var(--cw-text);">{user_val_str}</td>'
             f'<td class="cw-mono" style="padding: 0.65rem 0.5rem; color: {val_color}; font-weight: 700;">{val:+.4f}</td>'
             f'<td style="padding: 0.65rem 0.5rem; {badge_style}">{direction}</td>'
-            f'</tr>'
+            f"</tr>"
         )
         rows.append(row)
 

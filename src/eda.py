@@ -31,22 +31,24 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Plot style
 # ---------------------------------------------------------------------------
-plt.rcParams.update({
-    "figure.facecolor": "#0f172a",
-    "axes.facecolor": "#1e293b",
-    "axes.edgecolor": "#334155",
-    "axes.labelcolor": "#e2e8f0",
-    "xtick.color": "#94a3b8",
-    "ytick.color": "#94a3b8",
-    "text.color": "#e2e8f0",
-    "grid.color": "#334155",
-    "grid.alpha": 0.5,
-    "figure.dpi": 140,
-    "font.family": "DejaVu Sans",
-    "axes.titlesize": 13,
-    "axes.labelsize": 11,
-})
-PALETTE_BINARY = ["#38bdf8", "#f43f5e"]   # 0 = blue, 1 = red
+plt.rcParams.update(
+    {
+        "figure.facecolor": "#0f172a",
+        "axes.facecolor": "#1e293b",
+        "axes.edgecolor": "#334155",
+        "axes.labelcolor": "#e2e8f0",
+        "xtick.color": "#94a3b8",
+        "ytick.color": "#94a3b8",
+        "text.color": "#e2e8f0",
+        "grid.color": "#334155",
+        "grid.alpha": 0.5,
+        "figure.dpi": 140,
+        "font.family": "DejaVu Sans",
+        "axes.titlesize": 13,
+        "axes.labelsize": 11,
+    }
+)
+PALETTE_BINARY = ["#38bdf8", "#f43f5e"]  # 0 = blue, 1 = red
 
 
 def savefig(name: str) -> Path:
@@ -61,6 +63,7 @@ def savefig(name: str) -> Path:
 # ===========================================================================
 # 1. BASIC DATASET INFO
 # ===========================================================================
+
 
 def plot_dataset_overview(df: pd.DataFrame, summary: dict) -> None:
     """Print and save a quick overview table."""
@@ -77,9 +80,10 @@ def plot_dataset_overview(df: pd.DataFrame, summary: dict) -> None:
 # 2. TARGET CLASS DISTRIBUTION
 # ===========================================================================
 
+
 def plot_target_distribution(df: pd.DataFrame) -> None:
     counts = df[TARGET_COLUMN].value_counts().sort_index()
-    pcts   = df[TARGET_COLUMN].value_counts(normalize=True).sort_index() * 100
+    pcts = df[TARGET_COLUMN].value_counts(normalize=True).sort_index() * 100
     labels = ["No Default (0)", "Default (1)"]
 
     fig, axes = plt.subplots(1, 2, figsize=(12, 5))
@@ -88,16 +92,26 @@ def plot_target_distribution(df: pd.DataFrame) -> None:
     bars = axes[0].bar(labels, counts.values, color=PALETTE_BINARY, width=0.5, edgecolor="#0f172a")
     axes[0].set_title("Target Class Distribution — Count")
     axes[0].set_ylabel("Number of Borrowers")
-    for bar, count, pct in zip(bars, counts.values, pcts.values):
-        axes[0].text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 300,
-                     f"{count:,}\n({pct:.1f}%)", ha="center", va="bottom", fontsize=10)
+    for bar, count, pct in zip(bars, counts.values, pcts.values, strict=False):
+        axes[0].text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height() + 300,
+            f"{count:,}\n({pct:.1f}%)",
+            ha="center",
+            va="bottom",
+            fontsize=10,
+        )
     axes[0].grid(axis="y", alpha=0.4)
 
     # Pie chart
     wedge_props = {"edgecolor": "#0f172a", "linewidth": 2}
     axes[1].pie(
-        counts.values, labels=labels, colors=PALETTE_BINARY,
-        autopct="%1.1f%%", startangle=90, wedgeprops=wedge_props,
+        counts.values,
+        labels=labels,
+        colors=PALETTE_BINARY,
+        autopct="%1.1f%%",
+        startangle=90,
+        wedgeprops=wedge_props,
         textprops={"color": "#e2e8f0"},
     )
     axes[1].set_title("Target Class Distribution — Proportion")
@@ -109,6 +123,7 @@ def plot_target_distribution(df: pd.DataFrame) -> None:
 # ===========================================================================
 # 3. MISSING VALUES
 # ===========================================================================
+
 
 def plot_missing_values(df: pd.DataFrame) -> None:
     missing = df.isnull().sum()
@@ -125,8 +140,7 @@ def plot_missing_values(df: pd.DataFrame) -> None:
 
     for bar in bars:
         w = bar.get_width()
-        ax.text(w + 0.3, bar.get_y() + bar.get_height() / 2,
-                f"{w:.1f}%", va="center", fontsize=10)
+        ax.text(w + 0.3, bar.get_y() + bar.get_height() / 2, f"{w:.1f}%", va="center", fontsize=10)
 
     ax.set_xlabel("Missing Value Percentage (%)")
     ax.set_title("Missing Values by Feature")
@@ -142,6 +156,7 @@ def plot_missing_values(df: pd.DataFrame) -> None:
 # 4. DESCRIPTIVE STATISTICS — NUMERICAL DISTRIBUTIONS (HISTOGRAMS)
 # ===========================================================================
 
+
 def plot_feature_histograms(df: pd.DataFrame) -> None:
     feature_cols = [c for c in df.columns if c != TARGET_COLUMN]
     n_cols = 3
@@ -156,12 +171,7 @@ def plot_feature_histograms(df: pd.DataFrame) -> None:
 
         # Use log scale if data spans many orders of magnitude
         use_log = data.max() > 1000 or data.skew() > 5
-        if use_log:
-            data_plot = np.log1p(data.clip(lower=0))
-            label = f"log1p({col})"
-        else:
-            data_plot = data
-            label = col
+        data_plot = np.log1p(data.clip(lower=0)) if use_log else data
 
         ax.hist(data_plot, bins=60, color="#38bdf8", edgecolor="#0f172a", alpha=0.85)
         ax.set_title(col, fontsize=10, pad=4)
@@ -185,6 +195,7 @@ def plot_feature_histograms(df: pd.DataFrame) -> None:
 # 5. OUTLIER ANALYSIS — BOX PLOTS
 # ===========================================================================
 
+
 def plot_outlier_boxplots(df: pd.DataFrame) -> None:
     """Box plots on log1p scale to make extreme outliers visible."""
     feature_cols = [c for c in df.columns if c != TARGET_COLUMN]
@@ -197,8 +208,10 @@ def plot_outlier_boxplots(df: pd.DataFrame) -> None:
         data = df[col].dropna()
         data_log = np.log1p(data.clip(lower=0))
 
-        bp = ax.boxplot(
-            data_log, vert=True, patch_artist=True,
+        ax.boxplot(
+            data_log,
+            vert=True,
+            patch_artist=True,
             boxprops={"facecolor": "#1d4ed8", "edgecolor": "#38bdf8"},
             medianprops={"color": "#f59e0b", "linewidth": 2},
             whiskerprops={"color": "#94a3b8"},
@@ -210,8 +223,15 @@ def plot_outlier_boxplots(df: pd.DataFrame) -> None:
 
         # Annotate raw stats
         n_outliers = (np.abs(stats.zscore(data_log)) > 3).sum()
-        ax.text(1.1, ax.get_ylim()[1], f"outliers≈{n_outliers:,}", fontsize=7,
-                color="#f43f5e", ha="center", va="top")
+        ax.text(
+            1.1,
+            ax.get_ylim()[1],
+            f"outliers≈{n_outliers:,}",
+            fontsize=7,
+            color="#f43f5e",
+            ha="center",
+            va="top",
+        )
         ax.grid(axis="y", alpha=0.3)
 
     plt.suptitle("Outlier Analysis — Box Plots (log1p scale)", fontsize=14, y=1.01)
@@ -223,6 +243,7 @@ def plot_outlier_boxplots(df: pd.DataFrame) -> None:
 # 6. CORRELATION HEATMAP
 # ===========================================================================
 
+
 def plot_correlation_heatmap(df: pd.DataFrame) -> None:
     corr = df.corr(numeric_only=True)
 
@@ -230,9 +251,16 @@ def plot_correlation_heatmap(df: pd.DataFrame) -> None:
     mask = np.triu(np.ones_like(corr, dtype=bool))
 
     sns.heatmap(
-        corr, mask=mask, annot=True, fmt=".2f", cmap="coolwarm",
-        center=0, vmin=-1, vmax=1,
-        linewidths=0.5, linecolor="#0f172a",
+        corr,
+        mask=mask,
+        annot=True,
+        fmt=".2f",
+        cmap="coolwarm",
+        center=0,
+        vmin=-1,
+        vmax=1,
+        linewidths=0.5,
+        linecolor="#0f172a",
         annot_kws={"size": 8},
         ax=ax,
         cbar_kws={"shrink": 0.8},
@@ -247,6 +275,7 @@ def plot_correlation_heatmap(df: pd.DataFrame) -> None:
 # ===========================================================================
 # 7. DEFAULT RATE BY FEATURE QUARTILE
 # ===========================================================================
+
 
 def plot_default_rates_by_feature(df: pd.DataFrame) -> None:
     """
@@ -277,20 +306,29 @@ def plot_default_rates_by_feature(df: pd.DataFrame) -> None:
         x = range(len(default_rate))
         bars = ax.bar(x, default_rate.values, color="#38bdf8", edgecolor="#0f172a", alpha=0.85)
         ax.set_xticks(x)
-        ax.set_xticklabels(
-            [str(b) for b in default_rate.index],
-            fontsize=7, rotation=30, ha="right"
-        )
+        ax.set_xticklabels([str(b) for b in default_rate.index], fontsize=7, rotation=30, ha="right")
         ax.set_ylabel("Default Rate (%)", fontsize=8)
         ax.set_title(f"Default Rate by {col}", fontsize=9)
-        ax.axhline(df[TARGET_COLUMN].mean() * 100, color="#f59e0b",
-                   linestyle="--", lw=1.5, label=f"Overall: {df[TARGET_COLUMN].mean()*100:.1f}%")
+        ax.axhline(
+            df[TARGET_COLUMN].mean() * 100,
+            color="#f59e0b",
+            linestyle="--",
+            lw=1.5,
+            label=f"Overall: {df[TARGET_COLUMN].mean() * 100:.1f}%",
+        )
         ax.legend(fontsize=7)
         ax.grid(axis="y", alpha=0.4)
 
-        for bar, c in zip(bars, counts.values):
-            ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 0.1,
-                    f"n={c:,}", ha="center", va="bottom", fontsize=6, color="#94a3b8")
+        for bar, c in zip(bars, counts.values, strict=False):
+            ax.text(
+                bar.get_x() + bar.get_width() / 2,
+                bar.get_height() + 0.1,
+                f"n={c:,}",
+                ha="center",
+                va="bottom",
+                fontsize=6,
+                color="#94a3b8",
+            )
 
     for j in range(len(feature_cols), len(axes)):
         axes[j].set_visible(False)
@@ -304,12 +342,17 @@ def plot_default_rates_by_feature(df: pd.DataFrame) -> None:
 # 8. FEATURE DISTRIBUTIONS BY TARGET (KDE / violin)
 # ===========================================================================
 
+
 def plot_distributions_by_target(df: pd.DataFrame) -> None:
     """KDE plots showing feature distributions for defaulters vs non-defaulters."""
-    feature_cols = ["RevolvingUtilizationOfUnsecuredLines", "age",
-                    "DebtRatio", "MonthlyIncome",
-                    "NumberOfTime30-59DaysPastDueNotWorse",
-                    "NumberOfTimes90DaysLate"]
+    feature_cols = [
+        "RevolvingUtilizationOfUnsecuredLines",
+        "age",
+        "DebtRatio",
+        "MonthlyIncome",
+        "NumberOfTime30-59DaysPastDueNotWorse",
+        "NumberOfTimes90DaysLate",
+    ]
 
     fig, axes = plt.subplots(2, 3, figsize=(16, 9))
     axes = axes.flatten()
@@ -318,19 +361,27 @@ def plot_distributions_by_target(df: pd.DataFrame) -> None:
 
     for i, col in enumerate(feature_cols):
         ax = axes[i]
-        for t_val, color in zip([0, 1], PALETTE_BINARY):
+        for t_val, color in zip([0, 1], PALETTE_BINARY, strict=False):
             subset = df.loc[df[TARGET_COLUMN] == t_val, col].dropna()
             subset_log = np.log1p(subset.clip(lower=0))
-            ax.hist(subset_log, bins=50, alpha=0.55, color=color,
-                    label=target_labels[t_val], density=True, edgecolor="none")
+            ax.hist(
+                subset_log,
+                bins=50,
+                alpha=0.55,
+                color=color,
+                label=target_labels[t_val],
+                density=True,
+                edgecolor="none",
+            )
             # KDE overlay
             from scipy.stats import gaussian_kde
+
             if len(subset_log.unique()) > 5:
                 try:
                     kde = gaussian_kde(subset_log)
                     xs = np.linspace(subset_log.min(), subset_log.max(), 200)
                     ax.plot(xs, kde(xs), color=color, lw=2)
-                except Exception:
+                except (ValueError, np.linalg.LinAlgError):
                     pass
 
         ax.set_title(f"{col}\n(log1p scale)", fontsize=9)
@@ -348,6 +399,7 @@ def plot_distributions_by_target(df: pd.DataFrame) -> None:
 # 9. DELINQUENCY FEATURE ANALYSIS
 # ===========================================================================
 
+
 def plot_delinquency_analysis(df: pd.DataFrame) -> None:
     """Analyse the extreme values (96, 98) in past-due columns."""
     delay_cols = [
@@ -357,7 +409,7 @@ def plot_delinquency_analysis(df: pd.DataFrame) -> None:
     ]
 
     fig, axes = plt.subplots(1, 3, figsize=(16, 5))
-    for ax, col in zip(axes, delay_cols):
+    for ax, col in zip(axes, delay_cols, strict=False):
         vc = df[col].value_counts().sort_index()
         # Focus on 0–15 range + flag suspicious high values
         normal = vc[vc.index <= 15]
@@ -372,9 +424,16 @@ def plot_delinquency_analysis(df: pd.DataFrame) -> None:
         # Annotate zero vs nonzero
         zero = (df[col] == 0).sum()
         nonzero = (df[col] > 0).sum()
-        ax.text(0.97, 0.95, f"Zero: {zero:,}\nNon-zero: {nonzero:,}",
-                transform=ax.transAxes, va="top", ha="right", fontsize=8,
-                bbox={"facecolor": "#0f172a", "alpha": 0.7})
+        ax.text(
+            0.97,
+            0.95,
+            f"Zero: {zero:,}\nNon-zero: {nonzero:,}",
+            transform=ax.transAxes,
+            va="top",
+            ha="right",
+            fontsize=8,
+            bbox={"facecolor": "#0f172a", "alpha": 0.7},
+        )
 
     plt.suptitle("Delinquency Feature Value Distributions", fontsize=13, y=1.01)
     plt.tight_layout()
@@ -385,13 +444,15 @@ def plot_delinquency_analysis(df: pd.DataFrame) -> None:
 # 10. AGE DISTRIBUTION
 # ===========================================================================
 
+
 def plot_age_analysis(df: pd.DataFrame) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(13, 5))
 
     # Age histogram
     axes[0].hist(df["age"].dropna(), bins=40, color="#818cf8", edgecolor="#0f172a", alpha=0.85)
-    axes[0].axvline(df["age"].median(), color="#f59e0b", linestyle="--",
-                    lw=2, label=f"Median: {df['age'].median():.0f}")
+    axes[0].axvline(
+        df["age"].median(), color="#f59e0b", linestyle="--", lw=2, label=f"Median: {df['age'].median():.0f}"
+    )
     axes[0].set_title("Age Distribution")
     axes[0].set_xlabel("Age (years)")
     axes[0].set_ylabel("Count")
@@ -406,8 +467,13 @@ def plot_age_analysis(df: pd.DataFrame) -> None:
     dr = df_age.groupby("age_group", observed=True)[TARGET_COLUMN].mean() * 100
 
     axes[1].bar(dr.index, dr.values, color="#818cf8", edgecolor="#0f172a", alpha=0.85)
-    axes[1].axhline(df[TARGET_COLUMN].mean() * 100, color="#f59e0b",
-                    linestyle="--", lw=2, label=f"Overall: {df[TARGET_COLUMN].mean()*100:.1f}%")
+    axes[1].axhline(
+        df[TARGET_COLUMN].mean() * 100,
+        color="#f59e0b",
+        linestyle="--",
+        lw=2,
+        label=f"Overall: {df[TARGET_COLUMN].mean() * 100:.1f}%",
+    )
     axes[1].set_title("Default Rate by Age Bracket")
     axes[1].set_xlabel("Age Group")
     axes[1].set_ylabel("Default Rate (%)")
@@ -423,6 +489,7 @@ def plot_age_analysis(df: pd.DataFrame) -> None:
 # 11. INCOME ANALYSIS
 # ===========================================================================
 
+
 def plot_income_analysis(df: pd.DataFrame) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(13, 5))
 
@@ -430,8 +497,13 @@ def plot_income_analysis(df: pd.DataFrame) -> None:
     income_log = np.log1p(income)
 
     axes[0].hist(income_log, bins=60, color="#34d399", edgecolor="#0f172a", alpha=0.85)
-    axes[0].axvline(income_log.median(), color="#f59e0b", linestyle="--",
-                    lw=2, label=f"Median: ${np.expm1(income_log.median()):,.0f}/mo")
+    axes[0].axvline(
+        income_log.median(),
+        color="#f59e0b",
+        linestyle="--",
+        lw=2,
+        label=f"Median: ${np.expm1(income_log.median()):,.0f}/mo",
+    )
     axes[0].set_title("Monthly Income Distribution (log1p)")
     axes[0].set_xlabel("log1p(Monthly Income)")
     axes[0].set_ylabel("Count")
@@ -439,10 +511,17 @@ def plot_income_analysis(df: pd.DataFrame) -> None:
     axes[0].grid(axis="y", alpha=0.4)
 
     # Income vs default
-    for t_val, color in zip([0, 1], PALETTE_BINARY):
+    for t_val, color in zip([0, 1], PALETTE_BINARY, strict=False):
         subset = df.loc[df[TARGET_COLUMN] == t_val, "MonthlyIncome"].dropna()
-        axes[1].hist(np.log1p(subset), bins=60, alpha=0.55, color=color,
-                     label=f"Class {t_val}", density=True, edgecolor="none")
+        axes[1].hist(
+            np.log1p(subset),
+            bins=60,
+            alpha=0.55,
+            color=color,
+            label=f"Class {t_val}",
+            density=True,
+            edgecolor="none",
+        )
 
     axes[1].set_title("Monthly Income: Defaulters vs Non-Defaulters")
     axes[1].set_xlabel("log1p(Monthly Income)")
@@ -459,6 +538,7 @@ def plot_income_analysis(df: pd.DataFrame) -> None:
 # 12. DEBT RATIO ANALYSIS
 # ===========================================================================
 
+
 def plot_debt_ratio_analysis(df: pd.DataFrame) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(13, 5))
 
@@ -468,17 +548,19 @@ def plot_debt_ratio_analysis(df: pd.DataFrame) -> None:
 
     debt_log = np.log1p(debt.clip(lower=0))
     axes[0].hist(debt_log, bins=80, color="#fb923c", edgecolor="#0f172a", alpha=0.85)
-    axes[0].set_title(f"Debt Ratio Distribution (log1p)\n"
-                      f"{pct_over_1:.1f}% > 1.0 | {pct_extreme:.1f}% > 100 (extreme)")
+    axes[0].set_title(
+        f"Debt Ratio Distribution (log1p)\n{pct_over_1:.1f}% > 1.0 | {pct_extreme:.1f}% > 100 (extreme)"
+    )
     axes[0].set_xlabel("log1p(Debt Ratio)")
     axes[0].set_ylabel("Count")
     axes[0].grid(axis="y", alpha=0.4)
 
     # Debt ratio vs default (capped)
-    for t_val, color in zip([0, 1], PALETTE_BINARY):
+    for t_val, color in zip([0, 1], PALETTE_BINARY, strict=False):
         subset = df.loc[df[TARGET_COLUMN] == t_val, "DebtRatio"].clip(upper=5)
-        axes[1].hist(subset, bins=60, alpha=0.55, color=color,
-                     label=f"Class {t_val}", density=True, edgecolor="none")
+        axes[1].hist(
+            subset, bins=60, alpha=0.55, color=color, label=f"Class {t_val}", density=True, edgecolor="none"
+        )
 
     axes[1].set_title("Debt Ratio (capped at 5): Defaulters vs Non-Defaulters")
     axes[1].set_xlabel("Debt Ratio")
@@ -495,6 +577,7 @@ def plot_debt_ratio_analysis(df: pd.DataFrame) -> None:
 # 13. REVOLVING UTILISATION
 # ===========================================================================
 
+
 def plot_utilisation_analysis(df: pd.DataFrame) -> None:
     util = df["RevolvingUtilizationOfUnsecuredLines"]
     pct_over_1 = (util > 1).mean() * 100
@@ -510,10 +593,11 @@ def plot_utilisation_analysis(df: pd.DataFrame) -> None:
     axes[0].grid(axis="y", alpha=0.4)
 
     # Capped at 2 for clearer view
-    for t_val, color in zip([0, 1], PALETTE_BINARY):
+    for t_val, color in zip([0, 1], PALETTE_BINARY, strict=False):
         subset = df.loc[df[TARGET_COLUMN] == t_val, "RevolvingUtilizationOfUnsecuredLines"].clip(upper=2)
-        axes[1].hist(subset, bins=60, alpha=0.55, color=color,
-                     label=f"Class {t_val}", density=True, edgecolor="none")
+        axes[1].hist(
+            subset, bins=60, alpha=0.55, color=color, label=f"Class {t_val}", density=True, edgecolor="none"
+        )
 
     axes[1].set_title("Revolving Utilization (capped at 2): Default vs No Default")
     axes[1].set_xlabel("Revolving Utilization")
@@ -529,6 +613,7 @@ def plot_utilisation_analysis(df: pd.DataFrame) -> None:
 # ===========================================================================
 # 14. EDA SUMMARY TABLE
 # ===========================================================================
+
 
 def generate_eda_summary(df: pd.DataFrame) -> pd.DataFrame:
     rows = []
@@ -560,6 +645,7 @@ def generate_eda_summary(df: pd.DataFrame) -> pd.DataFrame:
 # MAIN
 # ===========================================================================
 
+
 def run_eda() -> None:
     logger.info("=== CreditWise EDA ===")
     df = load_raw_data()
@@ -578,16 +664,20 @@ def run_eda() -> None:
     plot_income_analysis(df)
     plot_debt_ratio_analysis(df)
     plot_utilisation_analysis(df)
-    eda_summary = generate_eda_summary(df)
+    generate_eda_summary(df)
 
     logger.info("\n=== KEY EDA FINDINGS ===")
     logger.info("1. Severe class imbalance: 93.3%% vs 6.7%% (ratio 13.96:1)")
     logger.info("2. MonthlyIncome: 19.82%% missing → median imputation required")
     logger.info("3. NumberOfDependents: 2.62%% missing → median imputation")
-    logger.info("4. RevolvingUtilization: %.1f%% values > 1.0 (extreme outliers)",
-                (df["RevolvingUtilizationOfUnsecuredLines"] > 1).mean() * 100)
-    logger.info("5. DebtRatio: %.1f%% values > 100 (data quality issue, not real)",
-                (df["DebtRatio"] > 100).mean() * 100)
+    logger.info(
+        "4. RevolvingUtilization: %.1f%% values > 1.0 (extreme outliers)",
+        (df["RevolvingUtilizationOfUnsecuredLines"] > 1).mean() * 100,
+    )
+    logger.info(
+        "5. DebtRatio: %.1f%% values > 100 (data quality issue, not real)",
+        (df["DebtRatio"] > 100).mean() * 100,
+    )
     logger.info("6. Delinquency columns contain suspicious values 96/98 (missing codes)")
     logger.info("7. 609 duplicate rows detected")
     logger.info("8. age=0 present: %d rows", (df["age"] == 0).sum())

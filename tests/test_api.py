@@ -43,7 +43,7 @@ def test_predict_single_valid():
         "NumberOfTimes90DaysLate": 0,
         "NumberRealEstateLoansOrLines": 1,
         "NumberOfTime60-89DaysPastDueNotWorse": 0,
-        "NumberOfDependents": 1
+        "NumberOfDependents": 1,
     }
     response = client.post("/predict", json=payload)
     assert response.status_code == 200
@@ -56,14 +56,14 @@ def test_predict_single_valid():
 def test_predict_single_invalid_age():
     payload = {
         "RevolvingUtilizationOfUnsecuredLines": 0.25,
-        "age": 10, # Invalid age < 18
+        "age": 10,  # Invalid age < 18
         "DebtRatio": 0.30,
         "MonthlyIncome": 6000.0,
         "NumberOfOpenCreditLinesAndLoans": 8,
-        "NumberRealEstateLoansOrLines": 1
+        "NumberRealEstateLoansOrLines": 1,
     }
     response = client.post("/predict", json=payload)
-    assert response.status_code == 422 # Pydantic validation error
+    assert response.status_code == 422  # Pydantic validation error
 
 
 def test_predict_batch():
@@ -79,7 +79,7 @@ def test_predict_batch():
                 "NumberOfTimes90DaysLate": 0,
                 "NumberRealEstateLoansOrLines": 2,
                 "NumberOfTime60-89DaysPastDueNotWorse": 0,
-                "NumberOfDependents": 2
+                "NumberOfDependents": 2,
             },
             {
                 "RevolvingUtilizationOfUnsecuredLines": 0.85,
@@ -91,8 +91,8 @@ def test_predict_batch():
                 "NumberOfTimes90DaysLate": 1,
                 "NumberRealEstateLoansOrLines": 0,
                 "NumberOfTime60-89DaysPastDueNotWorse": 1,
-                "NumberOfDependents": 0
-            }
+                "NumberOfDependents": 0,
+            },
         ]
     }
     response = client.post("/predict/batch", json=payload)
@@ -113,7 +113,7 @@ def test_explain_applicant():
         "NumberOfTimes90DaysLate": 0,
         "NumberRealEstateLoansOrLines": 1,
         "NumberOfTime60-89DaysPastDueNotWorse": 0,
-        "NumberOfDependents": 1
+        "NumberOfDependents": 1,
     }
     response = client.post("/explain", json=payload)
     assert response.status_code == 200

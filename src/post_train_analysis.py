@@ -86,23 +86,28 @@ def run_post_train_analysis() -> None:
         X, y, test_size=TEST_SIZE, random_state=RANDOM_SEED, stratify=y
     )
     X_train, X_cal, y_train, y_cal = train_test_split(
-        X_train_full, y_train_full,
-        test_size=CALIBRATION_SIZE, random_state=RANDOM_SEED, stratify=y_train_full,
+        X_train_full,
+        y_train_full,
+        test_size=CALIBRATION_SIZE,
+        random_state=RANDOM_SEED,
+        stratify=y_train_full,
     )
 
     pipeline = joblib.load(PREPROCESSING_PIPELINE_FILE)
-    model    = joblib.load(BEST_MODEL_FILE)
+    model = joblib.load(BEST_MODEL_FILE)
 
     X_train_tf = pipeline.transform(X_train)
-    X_cal_tf   = pipeline.transform(X_cal)
-    X_test_tf  = pipeline.transform(X_test)
+    X_cal_tf = pipeline.transform(X_cal)
+    X_test_tf = pipeline.transform(X_test)
 
     with open(MODEL_METADATA_FILE) as f:
         meta = json.load(f)
     model_name = meta.get("best_model_name", "Best Model")
     logger.info(
         "Best model: %s | Cal rows: %d | Test rows: %d",
-        model_name, len(X_cal), len(X_test),
+        model_name,
+        len(X_cal),
+        len(X_test),
     )
 
     # -----------------------------------------------------------------------
@@ -111,7 +116,9 @@ def run_post_train_analysis() -> None:
     all_models_path = MODELS_DIR / "all_models.joblib"
     all_models = joblib.load(all_models_path) if all_models_path.exists() else {model_name: model}
 
-    logger.info("Comparing Platt scaling (sigmoid) vs Isotonic Regression across all models on calibration split …")
+    logger.info(
+        "Comparing Platt scaling (sigmoid) vs Isotonic Regression across all models on calibration split …"
+    )
     cal_rows = []
     final_model = model
     cal_results = {}
@@ -120,17 +127,19 @@ def run_post_train_analysis() -> None:
         m_final, m_res = compare_calibration_methods(
             m_est, X_cal_tf, y_cal.values, X_test_tf, y_test.values, model_name=m_name
         )
-        cal_rows.append({
-            "Model": m_name,
-            "Selected_Method": m_res["best_method"],
-            "Brier_Raw": m_res["brier_raw"],
-            "Brier_Platt": m_res["brier_sigmoid"],
-            "Brier_Isotonic": m_res["brier_isotonic"],
-            "LogLoss_Raw": m_res["log_loss_raw"],
-            "LogLoss_Platt": m_res["log_loss_sigmoid"],
-            "LogLoss_Isotonic": m_res["log_loss_isotonic"],
-            "Calibration_Applied": m_res["calibration_applied"],
-        })
+        cal_rows.append(
+            {
+                "Model": m_name,
+                "Selected_Method": m_res["best_method"],
+                "Brier_Raw": m_res["brier_raw"],
+                "Brier_Platt": m_res["brier_sigmoid"],
+                "Brier_Isotonic": m_res["brier_isotonic"],
+                "LogLoss_Raw": m_res["log_loss_raw"],
+                "LogLoss_Platt": m_res["log_loss_sigmoid"],
+                "LogLoss_Isotonic": m_res["log_loss_isotonic"],
+                "Calibration_Applied": m_res["calibration_applied"],
+            }
+        )
         if m_name == model_name:
             final_model = m_final
             cal_results = m_res
@@ -145,13 +154,19 @@ def run_post_train_analysis() -> None:
     df_cal_comp = pd.DataFrame(cal_rows)
     CALIBRATION_COMPARISON_CSV.parent.mkdir(parents=True, exist_ok=True)
     df_cal_comp.to_csv(CALIBRATION_COMPARISON_CSV, index=False)
-    logger.info("Apples-to-apples calibration comparison saved: %s\n%s",
-                CALIBRATION_COMPARISON_CSV, df_cal_comp.to_string(index=False))
+    logger.info(
+        "Apples-to-apples calibration comparison saved: %s\n%s",
+        CALIBRATION_COMPARISON_CSV,
+        df_cal_comp.to_string(index=False),
+    )
 
     if cal_results["calibration_applied"]:
         save_calibrated_model(final_model)
-        logger.info("Calibrated model saved (%s, Brier improved by %.4f).",
-                    cal_results["best_method"], cal_results["improvement"])
+        logger.info(
+            "Calibrated model saved (%s, Brier improved by %.4f).",
+            cal_results["best_method"],
+            cal_results["improvement"],
+        )
     else:
         if CALIBRATED_MODEL_FILE.exists():
             CALIBRATED_MODEL_FILE.unlink()
@@ -193,7 +208,7 @@ def run_post_train_analysis() -> None:
     idx = np.random.choice(len(X_test_tf), size=n_shap, replace=False)
     X_shap = X_test_tf[idx]
 
-    explainer   = build_explainer(model, X_train_tf, feature_names, model_name=model_name)
+    explainer = build_explainer(model, X_train_tf, feature_names, model_name=model_name)
     shap_values = compute_shap_values(explainer, X_shap, model_name=model_name)
 
     importance_df = global_feature_importance(shap_values, feature_names)
@@ -226,16 +241,28 @@ def run_post_train_analysis() -> None:
 
     logger.info("Running age ablation (with vs without age & credit_line_density) …")
     run_age_ablation(
-        X_train, y_train.values, X_test, y_test.values,
-        final_model, pipeline, feature_names, threshold=consistent_thresh,
+        X_train,
+        y_train.values,
+        X_test,
+        y_test.values,
+        final_model,
+        pipeline,
+        feature_names,
+        threshold=consistent_thresh,
     )
 
     logger.info("Running Fairlearn ThresholdOptimizer mitigation (fit on X_cal, eval on X_test) …")
     age_cal = create_age_groups(X_cal["age"].reset_index(drop=True))
     age_test = create_age_groups(X_test_raw["age"])
     run_fairlearn_mitigation(
-        final_model, X_cal_tf, y_cal.values, age_cal,
-        X_test_tf, y_test.values, age_test, threshold=consistent_thresh,
+        final_model,
+        X_cal_tf,
+        y_cal.values,
+        age_cal,
+        X_test_tf,
+        y_test.values,
+        age_test,
+        threshold=consistent_thresh,
     )
 
     logger.info("Post-training analysis complete.")

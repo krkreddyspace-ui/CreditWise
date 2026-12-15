@@ -46,6 +46,7 @@ _artefact_cache: dict = {}
 # Artefact loading
 # ---------------------------------------------------------------------------
 
+
 def load_artefacts(use_calibrated: bool = False) -> dict:
     """Load the preprocessing pipeline, model, and feature list from disk.
 
@@ -66,26 +67,41 @@ def load_artefacts(use_calibrated: bool = False) -> dict:
     FileNotFoundError
         If required artefact files are missing (model not yet trained).
     """
-    cache_key = "calibrated" if use_calibrated else "raw"
+    from src.registry import get_champion_dir
+
+    champ_dir = get_champion_dir()
+    if champ_dir is not None and (champ_dir / BEST_MODEL_FILE.name).exists():
+        pipe_file = champ_dir / PREPROCESSING_PIPELINE_FILE.name
+        feat_file = champ_dir / FEATURE_LIST_FILE.name
+        meta_file = champ_dir / MODEL_METADATA_FILE.name
+        cal_file = champ_dir / CALIBRATED_MODEL_FILE.name
+        raw_file = champ_dir / BEST_MODEL_FILE.name
+    else:
+        pipe_file = PREPROCESSING_PIPELINE_FILE
+        feat_file = FEATURE_LIST_FILE
+        meta_file = MODEL_METADATA_FILE
+        cal_file = CALIBRATED_MODEL_FILE
+        raw_file = BEST_MODEL_FILE
+
+    cache_key = f"{'calibrated' if use_calibrated else 'raw'}::{pipe_file}"
     if cache_key in _artefact_cache:
         return _artefact_cache[cache_key]
 
-    _check_file(PREPROCESSING_PIPELINE_FILE)
-    _check_file(FEATURE_LIST_FILE)
+    _check_file(pipe_file)
+    _check_file(feat_file)
 
-    model_file = CALIBRATED_MODEL_FILE if use_calibrated and CALIBRATED_MODEL_FILE.exists() \
-        else BEST_MODEL_FILE
+    model_file = cal_file if use_calibrated and cal_file.exists() else raw_file
     _check_file(model_file)
 
-    pipeline = joblib.load(PREPROCESSING_PIPELINE_FILE)
+    pipeline = joblib.load(pipe_file)
     model = joblib.load(model_file)
 
-    with open(FEATURE_LIST_FILE) as f:
+    with open(feat_file, encoding="utf-8") as f:
         feature_names = json.load(f)
 
     metadata = {}
-    if MODEL_METADATA_FILE.exists():
-        with open(MODEL_METADATA_FILE) as f:
+    if meta_file.exists():
+        with open(meta_file, encoding="utf-8") as f:
             metadata = json.load(f)
 
     artefacts = {
@@ -116,6 +132,7 @@ def _check_file(path: Path) -> None:
 # ---------------------------------------------------------------------------
 # Prediction
 # ---------------------------------------------------------------------------
+
 
 def predict_single(
     applicant_data: dict,
@@ -172,9 +189,7 @@ def predict_single(
     try:
         X = input_df[feature_names]
     except KeyError as e:
-        raise ValueError(
-            f"Missing required feature column after feature engineering: {e}"
-        ) from e
+        raise ValueError(f"Missing required feature column after feature engineering: {e}") from e
 
     # Transform features through pipeline
     X_trans = pipeline.transform(X)
@@ -242,6 +257,7 @@ def predict_batch(
 # Risk categorisation
 # ---------------------------------------------------------------------------
 
+
 def probability_to_risk_category(probability: float) -> str:
     """Convert a scalar probability to a risk category string.
 
@@ -274,6 +290,7 @@ def probability_to_risk_category(probability: float) -> str:
 # Input validation
 # ---------------------------------------------------------------------------
 
+
 def validate_applicant_input(data: dict) -> dict:
     """Validate and sanitize raw user input from the Streamlit form.
 
@@ -294,25 +311,33 @@ def validate_applicant_input(data: dict) -> dict:
     """
     errors = []
 
-    def _require_non_negative(key, label):
-        val = data.get(key)
+    def _require_non_negative(key: str, label: str) -> float:
+        raw_val = data.get(key)
+        if raw_val is None:
+            errors.append(f"{label} must be a number.")
+            return 0.0
         try:
-            val = float(val)
+            val = float(raw_val)
             if val < 0:
                 errors.append(f"{label} must be ≥ 0 (got {val}).")
+            return val
         except (TypeError, ValueError):
             errors.append(f"{label} must be a number.")
-        return val
+            return 0.0
 
-    def _require_range(key, label, lo, hi):
-        val = data.get(key)
+    def _require_range(key: str, label: str, lo: float, hi: float) -> float:
+        raw_val = data.get(key)
+        if raw_val is None:
+            errors.append(f"{label} must be a number.")
+            return 0.0
         try:
-            val = float(val)
+            val = float(raw_val)
             if not (lo <= val <= hi):
                 errors.append(f"{label} must be between {lo} and {hi} (got {val}).")
+            return val
         except (TypeError, ValueError):
             errors.append(f"{label} must be a number.")
-        return val
+            return 0.0
 
     clean = {
         "RevolvingUtilizationOfUnsecuredLines": _require_non_negative(
@@ -323,13 +348,11 @@ def validate_applicant_input(data: dict) -> dict:
             "NumberOfTime30-59DaysPastDueNotWorse", "Times 30-59 Days Past Due"
         ),
         "DebtRatio": _require_non_negative("DebtRatio", "Debt Ratio"),
-        "MonthlyIncome": data.get("MonthlyIncome"),   # None → median-imputed
+        "MonthlyIncome": data.get("MonthlyIncome"),  # None → median-imputed
         "NumberOfOpenCreditLinesAndLoans": _require_non_negative(
             "NumberOfOpenCreditLinesAndLoans", "Open Credit Lines"
         ),
-        "NumberOfTimes90DaysLate": _require_non_negative(
-            "NumberOfTimes90DaysLate", "Times 90+ Days Late"
-        ),
+        "NumberOfTimes90DaysLate": _require_non_negative("NumberOfTimes90DaysLate", "Times 90+ Days Late"),
         "NumberRealEstateLoansOrLines": _require_non_negative(
             "NumberRealEstateLoansOrLines", "Real Estate Loans/Lines"
         ),

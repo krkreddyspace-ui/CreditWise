@@ -37,5 +37,8 @@
   - **Test (`29,879` rows, 20%)**: Isolated and evaluated once at the end.
 
 ## Limitations
-- **Vintage**: Collected in 2011; does not reflect post-2011 digital lending, BNPL, or regional credit bureaus (e.g., India/CIBIL).
-- **No Lending Metadata**: Does not contain loan amount, interest rate, loan purpose, or actual approval/denial history.
+- **2011 Kaggle Data**: Collected in 2011; does not reflect post-2011 digital lending, BNPL, or regional credit bureaus (e.g., India/CIBIL).
+- **Not a Real Lender / Not for Real Credit Decisions**: Does not contain loan amount, interest rate, loan purpose, or actual approval/denial history; unsuitable for real lending without external validation.
+- **Assumed Unit Economics**: Cost-based thresholds rely on illustrative assumptions in `src/config.py`, not real bank portfolio P&L.
+- **Conflicting Fairness Criteria**: Demographic parity and equal opportunity cannot both be simultaneously equalized when group base default rates differ (`3.25%` Over 60 vs `11.90%` Under 30).
+- **Secondary Dataset (UCI German Credit)**: Only `1,000` rows (`200` test rows), leading to wide ROC-AUC CIs (`[0.7139, 0.8532]`), and uses 1994 `personal_status_sex` codes (`A91–A95`) that conflate sex with marital status.

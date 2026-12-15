@@ -56,8 +56,7 @@ def expected_profit_per_applicant(
     profit_approve = np.where(y[approve_mask] == 0, gain, -loss).sum()
     # Review band: incur review_cost; review catches cap_rate of defaults (preventing loss)
     profit_review = (
-        np.where(y[review_mask] == 0, gain, -loss * (1.0 - cap_rate)).sum()
-        - review_mask.sum() * rev_cost
+        np.where(y[review_mask] == 0, gain, -loss * (1.0 - cap_rate)).sum() - review_mask.sum() * rev_cost
     )
     total_profit = float(profit_approve + profit_review)
 
@@ -91,11 +90,13 @@ def optimize_decision_thresholds(
             if td <= ta + 0.02:
                 continue
             res = expected_profit_per_applicant(y_cal, y_prob_cal, float(ta), float(td), a)
-            rows.append({
-                "t_approve": float(ta),
-                "t_decline": float(td),
-                **res,
-            })
+            rows.append(
+                {
+                    "t_approve": float(ta),
+                    "t_decline": float(td),
+                    **res,
+                }
+            )
             if res["expected_profit_per_applicant"] > best_profit:
                 best_profit = res["expected_profit_per_applicant"]
                 best_pair = (float(ta), float(td))
@@ -108,8 +109,18 @@ def optimize_decision_thresholds(
     if not sub.empty:
         fig, ax = plt.subplots(figsize=(8, 4.5))
         ax.plot(sub["t_approve"], sub["expected_profit_per_applicant"], marker="o", lw=2, color="#2563EB")
-        ax.axvline(best_pair[0], color="#16A34A", linestyle="--", label=f"Optimal Approve Cutoff ({best_pair[0]:.3f})")
-        ax.axvline(RISK_THRESHOLDS["low_max"], color="#94A3B8", linestyle=":", label=f"Baseline Cutoff ({RISK_THRESHOLDS['low_max']:.2f})")
+        ax.axvline(
+            best_pair[0],
+            color="#16A34A",
+            linestyle="--",
+            label=f"Optimal Approve Cutoff ({best_pair[0]:.3f})",
+        )
+        ax.axvline(
+            RISK_THRESHOLDS["low_max"],
+            color="#94A3B8",
+            linestyle=":",
+            label=f"Baseline Cutoff ({RISK_THRESHOLDS['low_max']:.2f})",
+        )
         ax.set_xlabel("Approve Threshold (t_approve)")
         ax.set_ylabel("Expected Profit / Applicant ($)")
         ax.set_title(f"Calibration-Set Profit Curve (at t_decline={best_td:.2f})", fontsize=12)
@@ -140,10 +151,17 @@ def compare_thresholds_on_test(
     base_res = expected_profit_per_applicant(y_test, y_prob_test, base_ta, base_td, a)
     opt_res = expected_profit_per_applicant(y_test, y_prob_test, opt_t_approve, opt_t_decline, a)
 
-    df = pd.DataFrame([
-        {"Policy": "Baseline (0.30 / 0.60)", "t_approve": base_ta, "t_decline": base_td, **base_res},
-        {"Policy": "Cost-Optimized (Calibrated)", "t_approve": opt_t_approve, "t_decline": opt_t_decline, **opt_res},
-    ])
+    df = pd.DataFrame(
+        [
+            {"Policy": "Baseline (0.30 / 0.60)", "t_approve": base_ta, "t_decline": base_td, **base_res},
+            {
+                "Policy": "Cost-Optimized (Calibrated)",
+                "t_approve": opt_t_approve,
+                "t_decline": opt_t_decline,
+                **opt_res,
+            },
+        ]
+    )
     Path(save_path).parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(save_path, index=False)
     logger.info("Decision threshold comparison saved: %s\n%s", save_path, df.to_string(index=False))

@@ -43,18 +43,20 @@ def test_psi_identical_and_shifted_distributions():
 def test_monotonic_xgboost_utilization_non_decreasing():
     rng = np.random.default_rng(42)
     n = 400
-    df = pd.DataFrame({
-        "RevolvingUtilizationOfUnsecuredLines": rng.uniform(0.0, 2.0, size=n),
-        "age": rng.integers(22, 75, size=n),
-        "NumberOfTime30-59DaysPastDueNotWorse": rng.integers(0, 3, size=n),
-        "DebtRatio": rng.uniform(0.0, 2.0, size=n),
-        "MonthlyIncome": rng.uniform(2000, 12000, size=n),
-        "NumberOfOpenCreditLinesAndLoans": rng.integers(1, 15, size=n),
-        "NumberOfTimes90DaysLate": rng.integers(0, 2, size=n),
-        "NumberRealEstateLoansOrLines": rng.integers(0, 3, size=n),
-        "NumberOfTime60-89DaysPastDueNotWorse": rng.integers(0, 2, size=n),
-        "NumberOfDependents": rng.integers(0, 4, size=n),
-    })
+    df = pd.DataFrame(
+        {
+            "RevolvingUtilizationOfUnsecuredLines": rng.uniform(0.0, 2.0, size=n),
+            "age": rng.integers(22, 75, size=n),
+            "NumberOfTime30-59DaysPastDueNotWorse": rng.integers(0, 3, size=n),
+            "DebtRatio": rng.uniform(0.0, 2.0, size=n),
+            "MonthlyIncome": rng.uniform(2000, 12000, size=n),
+            "NumberOfOpenCreditLinesAndLoans": rng.integers(1, 15, size=n),
+            "NumberOfTimes90DaysLate": rng.integers(0, 2, size=n),
+            "NumberRealEstateLoansOrLines": rng.integers(0, 3, size=n),
+            "NumberOfTime60-89DaysPastDueNotWorse": rng.integers(0, 2, size=n),
+            "NumberOfDependents": rng.integers(0, 4, size=n),
+        }
+    )
     y = (rng.random(n) < (0.1 + 0.3 * (df["RevolvingUtilizationOfUnsecuredLines"] > 0.8))).astype(int)
 
     df_eng = engineer_features(df)
@@ -95,18 +97,20 @@ def test_monotonic_xgboost_utilization_non_decreasing():
 def test_credit_scorecard_fit_and_score_single():
     rng = np.random.default_rng(42)
     n = 300
-    df = pd.DataFrame({
-        "RevolvingUtilizationOfUnsecuredLines": rng.uniform(0.0, 1.5, size=n),
-        "age": rng.integers(22, 75, size=n),
-        "NumberOfTime30-59DaysPastDueNotWorse": rng.integers(0, 3, size=n),
-        "DebtRatio": rng.uniform(0.0, 1.5, size=n),
-        "MonthlyIncome": rng.uniform(2000, 12000, size=n),
-        "NumberOfOpenCreditLinesAndLoans": rng.integers(1, 15, size=n),
-        "NumberOfTimes90DaysLate": rng.integers(0, 2, size=n),
-        "NumberRealEstateLoansOrLines": rng.integers(0, 3, size=n),
-        "NumberOfTime60-89DaysPastDueNotWorse": rng.integers(0, 2, size=n),
-        "NumberOfDependents": rng.integers(0, 4, size=n),
-    })
+    df = pd.DataFrame(
+        {
+            "RevolvingUtilizationOfUnsecuredLines": rng.uniform(0.0, 1.5, size=n),
+            "age": rng.integers(22, 75, size=n),
+            "NumberOfTime30-59DaysPastDueNotWorse": rng.integers(0, 3, size=n),
+            "DebtRatio": rng.uniform(0.0, 1.5, size=n),
+            "MonthlyIncome": rng.uniform(2000, 12000, size=n),
+            "NumberOfOpenCreditLinesAndLoans": rng.integers(1, 15, size=n),
+            "NumberOfTimes90DaysLate": rng.integers(0, 2, size=n),
+            "NumberRealEstateLoansOrLines": rng.integers(0, 3, size=n),
+            "NumberOfTime60-89DaysPastDueNotWorse": rng.integers(0, 2, size=n),
+            "NumberOfDependents": rng.integers(0, 4, size=n),
+        }
+    )
     y = pd.Series((df["RevolvingUtilizationOfUnsecuredLines"] > 0.7).astype(int))
     df_eng = engineer_features(df)
     feature_names = get_all_feature_names()

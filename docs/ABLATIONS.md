@@ -54,3 +54,16 @@ All results below were generated directly by `python -m src.train` and `python -
 | **After Fairlearn `ThresholdOptimizer` (fit on `X_cal`)** | 0.8620 | — | **0.0048** | **0.7108** | 0.1808 |
 
 **Takeaway**: Removing `age` and `credit_line_density` reduces Equal Opportunity difference by **40.5%** (`0.1258 → 0.0748`) at a cost of `-0.0015` ROC-AUC. Post-processing with Fairlearn `ThresholdOptimizer` nearly eliminates Demographic Parity difference (`0.0998 → 0.0048`) but increases Equal Opportunity difference (`0.1808`), illustrating the impossibility theorem between competing fairness criteria.
+
+---
+
+## 5. Cross-Dataset Generalization: Give Me Some Credit vs UCI German Credit
+*Sources*: `reports/results/model_comparison.csv` & `reports/results/german_credit_comparison.csv`, `german_credit_calibration.csv`, `german_credit_fairness.csv`
+
+| Dataset | Cleaned Rows / Default Rate | CV Protocol | Champion (CV-Selected) | Test ROC-AUC (95% Bootstrap CI) | KS | Brier (Raw → Calibrated) | Age DP Diff / EO Diff |
+|---|---|---|---|---|---|---|---|
+| **Give Me Some Credit** | `149,391` (`6.7%`) | 5-fold Stratified CV | `XGBoost (Unweighted)` | **0.8620** `[0.8532, 0.8704]` | **0.5786** | **0.0494** (raw retained) | `0.0998` / `0.1258` |
+| **UCI German Credit** | `1,000` (`30.0%`) | 5×5 Repeated Stratified CV | `Logistic Regression` | **0.7885** `[0.7139, 0.8532]` | **0.5000** | `0.1940` → **0.1745** (Isotonic; Platt `0.1674`) | `0.3308` / `0.1667` |
+
+- **Note on Small-Sample Uncertainty**: Because German Credit has only `1,000` total rows (`200` test rows), we use `5×5` Repeated Stratified CV for model selection and observe a wide test ROC-AUC bootstrap CI (`[0.7139, 0.8532]`).
+- **Protected Attribute Note (`personal_status_sex`)**: On UCI German Credit (`A91–A95` codes, which conflate sex and marital status), the Male vs Female subgroup audit at `threshold = 0.30` measured `DP Diff = 0.0738`, `DP Ratio = 0.8977`, `EO Diff = 0.1000`.

@@ -30,8 +30,8 @@ Metrics reported (per group)
 * ROC-AUC (if group is large enough)
 """
 
+import contextlib
 import logging
-
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -64,6 +64,7 @@ MIN_GROUP_SIZE = 100
 # Group metric computation
 # ---------------------------------------------------------------------------
 
+
 def _bootstrap_group_ci(
     yt: np.ndarray,
     yp: np.ndarray,
@@ -89,7 +90,12 @@ def _bootstrap_group_ci(
         tpr_lo, tpr_hi = np.percentile(tprs, [2.5, 97.5])
     else:
         tpr_lo, tpr_hi = 0.0, 0.0
-    return (round(float(sel_lo), 4), round(float(sel_hi), 4), round(float(tpr_lo), 4), round(float(tpr_hi), 4))
+    return (
+        round(float(sel_lo), 4),
+        round(float(sel_hi), 4),
+        round(float(tpr_lo), 4),
+        round(float(tpr_hi), 4),
+    )
 
 
 def compute_group_metrics(
@@ -135,24 +141,24 @@ def compute_group_metrics(
 
         auc = np.nan
         if n >= MIN_GROUP_SIZE and len(np.unique(yt)) == 2:
-            try:
+            with contextlib.suppress(Exception):
                 auc = roc_auc_score(yt, ypr)
-            except Exception:
-                pass
 
-        records.append({
-            group_name: grp,
-            "n_samples": int(n),
-            "threshold": threshold,
-            "default_rate": round(float(yt.mean()), 4),
-            "recall (TPR)": round(recall, 4) if not np.isnan(recall) else None,
-            "tpr_95_ci": f"[{tpr_lo:.4f}, {tpr_hi:.4f}]",
-            "FNR": round(fnr, 4) if not np.isnan(fnr) else None,
-            "FPR": round(fpr, 4) if not np.isnan(fpr) else None,
-            "selection_rate": round(selection_rate, 4),
-            "sel_rate_95_ci": f"[{sel_lo:.4f}, {sel_hi:.4f}]",
-            "roc_auc": round(auc, 4) if not np.isnan(auc) else None,
-        })
+        records.append(
+            {
+                group_name: grp,
+                "n_samples": int(n),
+                "threshold": threshold,
+                "default_rate": round(float(yt.mean()), 4),
+                "recall (TPR)": round(recall, 4) if not np.isnan(recall) else None,
+                "tpr_95_ci": f"[{tpr_lo:.4f}, {tpr_hi:.4f}]",
+                "FNR": round(fnr, 4) if not np.isnan(fnr) else None,
+                "FPR": round(fpr, 4) if not np.isnan(fpr) else None,
+                "selection_rate": round(selection_rate, 4),
+                "sel_rate_95_ci": f"[{sel_lo:.4f}, {sel_hi:.4f}]",
+                "roc_auc": round(auc, 4) if not np.isnan(auc) else None,
+            }
+        )
 
     df = pd.DataFrame(records)
     logger.info("Fairness metrics computed for attribute: %s\n%s", group_name, df.to_string())
@@ -162,6 +168,7 @@ def compute_group_metrics(
 # ---------------------------------------------------------------------------
 # Grouping helpers
 # ---------------------------------------------------------------------------
+
 
 def create_age_groups(age_series: pd.Series) -> pd.Series:
     """Bin continuous age values into categorical brackets."""
@@ -187,6 +194,7 @@ def create_dependent_groups(dep_series: pd.Series) -> pd.Series:
 # ---------------------------------------------------------------------------
 # Full fairness report
 # ---------------------------------------------------------------------------
+
 
 def run_fairness_analysis(
     X_test_raw: pd.DataFrame,
@@ -220,7 +228,9 @@ def run_fairness_analysis(
     if "age" in X_test_raw.columns:
         age_groups = create_age_groups(X_test_raw["age"])
         df_age = compute_group_metrics(
-            y_true, y_pred, y_prob,
+            y_true,
+            y_pred,
+            y_prob,
             groups=age_groups,
             group_name="Age Group",
             threshold=threshold,
@@ -234,7 +244,9 @@ def run_fairness_analysis(
     if "NumberOfDependents" in X_test_raw.columns:
         dep_groups = create_dependent_groups(X_test_raw["NumberOfDependents"])
         df_dep = compute_group_metrics(
-            y_true, y_pred, y_prob,
+            y_true,
+            y_pred,
+            y_prob,
             groups=dep_groups,
             group_name="Dependents Group",
             threshold=threshold,
@@ -264,8 +276,16 @@ def compute_fairness_summary(df_group: pd.DataFrame) -> dict[str, float | None]:
             return 0.0
         return round(float(vals.max() - vals.min()), 4)
 
-    sel_vals = df_group["selection_rate"].dropna() if "selection_rate" in df_group.columns else pd.Series(dtype=float)
-    dp_ratio = round(float(sel_vals.min() / sel_vals.max()), 4) if len(sel_vals) >= 2 and sel_vals.max() > 0 else None
+    sel_vals = (
+        df_group["selection_rate"].dropna()
+        if "selection_rate" in df_group.columns
+        else pd.Series(dtype=float)
+    )
+    dp_ratio = (
+        round(float(sel_vals.min() / sel_vals.max()), 4)
+        if len(sel_vals) >= 2 and sel_vals.max() > 0
+        else None
+    )
 
     return {
         "demographic_parity_difference": _range("selection_rate"),
@@ -305,8 +325,13 @@ def run_age_ablation(
     X_test_no_age_tf = pipe_no_age.transform(X_test[no_age_feats])
 
     model_no_age = XGBClassifier(
-        n_estimators=200, max_depth=5, learning_rate=0.1,
-        scale_pos_weight=1, eval_metric="logloss", random_state=RANDOM_SEED, verbosity=0,
+        n_estimators=200,
+        max_depth=5,
+        learning_rate=0.1,
+        scale_pos_weight=1,
+        eval_metric="logloss",
+        random_state=RANDOM_SEED,
+        verbosity=0,
     )
     model_no_age.fit(X_train_no_age_tf, y_train)
     y_prob_no = model_no_age.predict_proba(X_test_no_age_tf)[:, 1]
@@ -319,17 +344,21 @@ def run_age_ablation(
         (f"Without Age ({len(no_age_feats)} features)", y_pred_no, y_prob_no),
     ]:
         m = compute_metrics(label, y_test, yp, ypr, compute_ci=False)
-        df_g = compute_group_metrics(y_test, yp, ypr, age_groups, "Age Group", threshold=threshold, n_bootstrap=50)
+        df_g = compute_group_metrics(
+            y_test, yp, ypr, age_groups, "Age Group", threshold=threshold, n_bootstrap=50
+        )
         summary = compute_fairness_summary(df_g)
-        rows.append({
-            "Variant": label,
-            "ROC_AUC": m["roc_auc"],
-            "KS": round(compute_ks_statistic(y_test, ypr), 4),
-            "Brier_Score": m["brier_score"],
-            "DP_Diff": summary.get("demographic_parity_difference"),
-            "DP_Ratio": summary.get("demographic_parity_ratio"),
-            "EO_Diff": summary.get("equal_opportunity_difference"),
-        })
+        rows.append(
+            {
+                "Variant": label,
+                "ROC_AUC": m["roc_auc"],
+                "KS": round(compute_ks_statistic(y_test, ypr), 4),
+                "Brier_Score": m["brier_score"],
+                "DP_Diff": summary.get("demographic_parity_difference"),
+                "DP_Ratio": summary.get("demographic_parity_ratio"),
+                "EO_Diff": summary.get("equal_opportunity_difference"),
+            }
+        )
 
     df_ablation = pd.DataFrame(rows)
     Path(save_path).parent.mkdir(parents=True, exist_ok=True)
@@ -354,6 +383,7 @@ def run_fairlearn_mitigation(
 
     try:
         from sklearn.frozen import FrozenEstimator
+
         est = FrozenEstimator(model)
         mitigator = ThresholdOptimizer(
             estimator=est,
@@ -361,7 +391,7 @@ def run_fairlearn_mitigation(
             predict_method="predict_proba",
             prefit=True,
         )
-    except Exception:
+    except (ValueError, RuntimeError):
         mitigator = ThresholdOptimizer(
             estimator=model,
             constraints="demographic_parity",
@@ -373,18 +403,32 @@ def run_fairlearn_mitigation(
 
     y_prob_test = model.predict_proba(X_test_tf)[:, 1]
     y_pred_before = (y_prob_test >= threshold).astype(int)
-    y_pred_after = mitigator.predict(X_test_tf, sensitive_features=age_groups_test.values, random_state=RANDOM_SEED)
+    y_pred_after = mitigator.predict(
+        X_test_tf, sensitive_features=age_groups_test.values, random_state=RANDOM_SEED
+    )
 
     df_before = compute_group_metrics(
-        y_test, y_pred_before, y_prob_test, age_groups_test, "Age Group",
-        threshold=threshold, n_bootstrap=50, use_y_pred_directly=True,
+        y_test,
+        y_pred_before,
+        y_prob_test,
+        age_groups_test,
+        "Age Group",
+        threshold=threshold,
+        n_bootstrap=50,
+        use_y_pred_directly=True,
     )
     df_before.insert(0, "Stage", "Before Mitigation")
     sum_before = compute_fairness_summary(df_before)
 
     df_after = compute_group_metrics(
-        y_test, y_pred_after, y_prob_test, age_groups_test, "Age Group",
-        threshold=threshold, n_bootstrap=50, use_y_pred_directly=True,
+        y_test,
+        y_pred_after,
+        y_prob_test,
+        age_groups_test,
+        "Age Group",
+        threshold=threshold,
+        n_bootstrap=50,
+        use_y_pred_directly=True,
     )
     df_after.insert(0, "Stage", "After ThresholdOptimizer")
     sum_after = compute_fairness_summary(df_after)
@@ -408,6 +452,7 @@ def run_fairlearn_mitigation(
 # Plot helpers
 # ---------------------------------------------------------------------------
 
+
 def _plot_group_metrics(df: pd.DataFrame, group_col: str, save_dir) -> None:
     """Bar chart of key fairness metrics across groups."""
     save_dir = __import__("pathlib").Path(save_dir)
@@ -422,7 +467,7 @@ def _plot_group_metrics(df: pd.DataFrame, group_col: str, save_dir) -> None:
     if len(available) == 1:
         axes = [axes]
 
-    for ax, metric in zip(axes, available):
+    for ax, metric in zip(axes, available, strict=False):
         sns.barplot(data=df, x=group_col, y=metric, ax=ax, palette="muted")
         ax.set_title(metric, fontsize=11)
         ax.set_xlabel("")

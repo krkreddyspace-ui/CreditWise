@@ -33,7 +33,7 @@ def generate_executive_narrative(
     applicant_data: dict[str, Any],
     prediction_result: dict[str, Any],
     shap_contributions: dict[str, float] | None = None,
-    counterfactual_result: dict[str, Any] | None = None
+    counterfactual_result: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Generate a deterministic SHAP-grounded template narrative report.
 
@@ -88,20 +88,18 @@ def generate_executive_narrative(
         for feat, val in negative_factors:
             human_name = FEATURE_HUMAN_NAMES.get(feat, feat)
             raw_val = applicant_data.get(feat, "N/A")
-            if isinstance(raw_val, float):
-                raw_str = f"{raw_val:.2f}"
-            else:
-                raw_str = str(raw_val)
-            strengths.append(f"<b>{human_name}</b> (Recorded: {raw_str}): Exerts a strong downward stabilizing effect on risk ({val:+.3f} SHAP impact).")
+            raw_str = f"{raw_val:.2f}" if isinstance(raw_val, float) else str(raw_val)
+            strengths.append(
+                f"<b>{human_name}</b> (Recorded: {raw_str}): Exerts a strong downward stabilizing effect on risk ({val:+.3f} SHAP impact)."
+            )
 
         for feat, val in positive_factors:
             human_name = FEATURE_HUMAN_NAMES.get(feat, feat)
             raw_val = applicant_data.get(feat, "N/A")
-            if isinstance(raw_val, float):
-                raw_str = f"{raw_val:.2f}"
-            else:
-                raw_str = str(raw_val)
-            risk_drivers.append(f"<b>{human_name}</b> (Recorded: {raw_str}): Exerts an upward pressure elevating risk ({val:+.3f} SHAP impact).")
+            raw_str = f"{raw_val:.2f}" if isinstance(raw_val, float) else str(raw_val)
+            risk_drivers.append(
+                f"<b>{human_name}</b> (Recorded: {raw_str}): Exerts an upward pressure elevating risk ({val:+.3f} SHAP impact)."
+            )
 
     # Fallbacks if SHAP is empty
     if not strengths:
@@ -115,7 +113,9 @@ def generate_executive_narrative(
     if not risk_drivers:
         util = applicant_data.get("RevolvingUtilizationOfUnsecuredLines", 0)
         if util > 0.60:
-            risk_drivers.append(f"Revolving credit line utilization of {util*100:.1f}% indicates reliance on credit facilities.")
+            risk_drivers.append(
+                f"Revolving credit line utilization of {util * 100:.1f}% indicates reliance on credit facilities."
+            )
         debt = applicant_data.get("DebtRatio", 0)
         if debt > 0.50:
             risk_drivers.append(f"Debt-to-income ratio of {debt:.2f} reduces monthly discretionary margin.")
@@ -135,5 +135,5 @@ def generate_executive_narrative(
         "key_strengths": strengths,
         "key_risk_drivers": risk_drivers,
         "underwriting_recommendation": recommendation,
-        "plain_english_summary": full_text
+        "plain_english_summary": full_text,
     }

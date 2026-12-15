@@ -3,11 +3,13 @@
 ## An Explainable AI Framework for Intelligent Credit Risk Assessment and Loan Decision Support
 
 ![CI Pipeline](https://github.com/krkreddyspace-ui/CreditWise/actions/workflows/ci.yml/badge.svg)
-![Python 3.10+](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.100%2B-009688)
-![Streamlit](https://img.shields.io/badge/Streamlit-1.49.0-FF4B4B)
+![Python 3.11 | 3.12](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-009688)
+![Streamlit](https://img.shields.io/badge/Streamlit-1.40%2B-FF4B4B)
 ![Docker](https://img.shields.io/badge/Docker-Ready-2496ED)
 ![License](https://img.shields.io/badge/license-MIT-green)
+
+> **Deployment Status**: Configured (`render.yaml` & multi-stage `Dockerfile`), not yet deployed to a public URL. See [Containerization & Free-Tier Deployment](#4-containerization--free-tier-deployment) below for 1-click Render / Hugging Face Spaces setup.
 
 > **Academic Prototype Disclaimer**
 > CreditWise is a college Major Project prototype. All predictions are estimates
@@ -25,7 +27,7 @@ CreditWise is an enterprise-grade end-to-end machine-learning framework that:
 2. Converts that probability into a **risk category** (Low / Medium / High).
 3. Explains *why* the model produced that prediction using **SHAP** (SHapley Additive exPlanations).
 4. Compares four ML algorithms (XGBoost, LightGBM, Random Forest, Logistic Regression) and selects the best by experimental evaluation.
-5. Calibrates probability estimates using **Isotonic Regression** (Brier score improved **0.1134 → 0.0498**).
+5. Calibrates and audits probabilities using **Platt Scaling & Isotonic Regression** (`XGBoost (Unweighted)` achieves **0.0494** raw Brier score; weighted XGBoost improves **0.1120 → 0.0497**).
 6. Serves predictions via an interactive **Superdesign Streamlit Dashboard** and a production **FastAPI REST Microservice**.
 
 ---
@@ -82,7 +84,7 @@ streamlit run app/app.py
 uvicorn src.api:app --reload --port 8000
 ```
 
-#### 5. Run automated test suite (61 tests — works from a clean clone)
+#### 5. Run automated test suite (69 tests, 85.15% `src/` coverage — works from a clean clone)
 
 ```bash
 # Uses synthetic 2,000-row session models in conftest.py if data/raw/ and models/ are absent
@@ -106,10 +108,15 @@ flowchart LR
     H --> J["SQLite Prediction Logs<br/>+ PSI Drift Detection (src/monitoring.py)"]
 ```
 
-## Dashboard Previews (Placeholders)
-- `docs/assets/overview_dashboard.png` — *Overview & Model Intelligence page screenshot placeholder*
-- `docs/assets/risk_assessment_shap.png` — *Applicant Risk Assessment + SHAP Waterfall & Scorecard placeholder*
-- `docs/assets/monitoring_demo.gif` — *Live API Drift Monitoring & What-If Recourse walkthrough GIF placeholder*
+## Dashboard Previews (`TODO` — Capture Locally)
+> Screenshots have not been captured in this headless environment. See [docs/assets/README.md](docs/assets/README.md) for exact capture instructions.
+
+- **TODO**: `docs/assets/overview_dashboard.png` — *Overview Dashboard*
+- **TODO**: `docs/assets/risk_assessment_shap.png` — *Risk Assessment (SHAP Waterfall + Scorecard + Recourse)*
+- **TODO**: `docs/assets/what_if_simulator.png` — *What-If Counterfactual Simulator*
+- **TODO**: `docs/assets/fairness_audit.png` — *Methodology & Ethics → Responsible AI & Fairness*
+- **TODO**: `docs/assets/model_intelligence.png` — *Model Intelligence & Scorecard/Monotonicity*
+- **TODO**: `docs/assets/monitoring_drift.png` — *Monitoring & PSI Drift Detection*
 
 ---
 
@@ -120,7 +127,7 @@ CreditWise exposes high-performance REST API endpoints for enterprise integratio
 | Endpoint | Method | Description |
 |---|---|---|
 | `GET /health` | GET | System readiness check, loaded model name, feature count |
-| `GET /version` | GET | Model name, version, git SHA, and training timestamp |
+| `GET /version` | GET | Model name, version, training date, git SHA, dataset hash, and metrics |
 | `GET /model/info` | GET | Model metadata, feature list, and risk thresholds |
 | `GET /model/performance` | GET | Model comparison metrics, calibration, and conformal results |
 | `POST /predict` | POST | Single applicant risk prediction & decision support |
@@ -171,34 +178,40 @@ CreditWise exposes high-performance REST API endpoints for enterprise integratio
 CreditWise/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml               ← GitHub Actions CI pipeline
+│       ├── ci.yml               ← Ruff lint + pytest coverage CI (Python 3.11 & 3.12)
+│       └── docker.yml           ← Docker build, API smoke test & GHCR push on tags
 │
-├── app/                         ← Streamlit Web Application (Superdesign Theme)
-│   ├── app.py                   ← Main Streamlit router & page coordinator
+├── app/                         ← Streamlit Web Application (Stitch Light/Dark Theme)
+│   ├── app.py                   ← Main Streamlit router & 7-page coordinator
 │   ├── components/              ← Modular UI components (sidebar, cards, gauge, charts)
 │   └── styles/
-│       └── theme.css            ← Custom Superdesign dark fintech CSS system
+│       └── theme.css            ← Custom Stitch CSS design system
 │
 ├── data/
-│   ├── raw/                     ← cs-training.csv location
-│   ├── processed/               ← Preprocessed numpy arrays
+│   ├── raw/                     ← cs-training.csv location (gitignored)
+│   ├── processed/               ← Preprocessed numpy arrays (gitignored)
 │   └── README.md
 │
-├── models/                      ← Saved model artefacts
-│   ├── best_model.joblib
-│   ├── calibrated_model.joblib
-│   ├── preprocessing_pipeline.joblib
-│   ├── feature_list.json
-│   └── model_metadata.json
+├── docker/
+│   └── entrypoint.sh            ← Container startup bootstrap + exec
 │
-├── notebooks/                   ← Academic Jupyter analysis suite (01 to 04)
+├── docs/
+│   ├── ABLATIONS.md             ← Empirical ablation studies (Phases 2–4)
+│   ├── DATASHEET.md             ← Give Me Some Credit dataset datasheet
+│   └── MODEL_CARD.md            ← Champion model card & limitations
 │
-├── reports/
-│   ├── figures/                 ← Saved ROC, PR, SHAP, Calibration plots
-│   └── results/                 ← Evaluation metric CSVs
+├── locust/
+│   └── locustfile.py            ← Locust load test for /predict and /health
+│
+├── models/                      ← Trained model artefacts (.gitkeep tracked; binaries gitignored)
+│
+├── notebooks/                   ← Companion academic Jupyter notebooks (01 to 04)
+│
+├── reports/                     ← Generated figures & CSVs (.gitkeep tracked; outputs gitignored)
 │
 ├── src/                         ← Production Python backend & REST API
 │   ├── api.py                   ← FastAPI REST microservice
+│   ├── bootstrap.py             ← Clean-clone synthetic fallback / release download
 │   ├── calibration.py           ← Platt & Isotonic probability calibration
 │   ├── config.py                ← Central system configurations
 │   ├── conformal.py             ← Split-conformal prediction intervals
@@ -219,26 +232,25 @@ CreditWise/
 │   ├── scorecard.py             ← WoE/IV, points scorecard, PSI & monotonic XGBoost
 │   └── train.py                 ← Model training pipeline
 │
-├── tests/                       ← Automated test suite (61 tests)
+├── tests/                       ← Automated test suite (69 tests, 85.15% coverage)
 │   ├── test_api.py              ← REST API endpoint tests
+│   ├── test_core_coverage.py    ← Calibration, data, fairness, evaluate, EDA & post-train tests
+│   ├── test_datasets_and_registry.py ← German Credit & model registry/promotion tests
 │   ├── test_fairness_and_decision.py ← Cost-threshold & fairness audit tests
 │   ├── test_monitoring_and_mlops.py  ← SQLite logging, PSI drift & Optuna/MLflow tests
 │   ├── test_new_features.py     ← Recourse, narrative & PDF tests
 │   ├── test_pipeline.py         ← Pipeline & model unit tests
 │   └── test_scorecard.py        ← WoE/IV, PSI & monotonicity tests
 │
-├── locust/
-│   └── locustfile.py            ← Locust load test for /predict and /health
-├── .github/workflows/
-│   ├── ci.yml                   ← Ruff lint + pytest coverage CI
-│   └── docker.yml               ← Docker build, API smoke test & GHCR push on tags
 ├── conftest.py                  ← Pytest session fixture (synthetic CI models)
 ├── Dockerfile                   ← Multi-stage non-root Docker build with HEALTHCHECK
 ├── docker-compose.yml           ← Multi-container orchestration with shared volumes
+├── LICENSE                      ← MIT License
+├── README.md                    ← Project overview & quick start
 ├── render.yaml                  ← Render free-tier Docker Blueprint
 ├── requirements.txt             ← Runtime Python dependencies
 ├── requirements-dev.txt         ← Dev/CI dependencies (ruff, pytest-cov, locust)
-└── README.md
+└── RESULTS_SUMMARY.md           ← Resume-safe verified results summary
 ```
 
 ---
@@ -312,6 +324,19 @@ CreditWise/
 | **90%** | 0.2866 | **89.93%** | 0.3436 |
 | **95%** | 0.6227 | **95.11%** | 0.6838 |
 
+### 8. Cross-Dataset Generalization (`Give Me Some Credit` vs `UCI German Credit`)
+
+| Dataset | Rows / Default Rate | CV Protocol | Champion (CV-Selected) | Test ROC-AUC (95% CI) | KS | Brier (Raw → Calibrated) |
+|---|---|---|---|---|---|---|
+| **Give Me Some Credit** | `149,391` (`6.7%`) | 5-fold CV | `XGBoost (Unweighted)` | **0.8620** `[0.8532, 0.8704]` | **0.5786** | **0.0494** (raw) |
+| **UCI German Credit** (`--dataset german_credit`) | `1,000` (`30.0%`) | 5×5 Repeated CV | `Logistic Regression` | **0.7885** `[0.7139, 0.8532]` | **0.5000** | `0.1940` → **0.1745** (Isotonic) |
+
+---
+
+## Model Versioning & Registry
+- Each `python -m src.train` run writes a versioned bundle under `models/registry/<version>/` (`best_model.joblib`, `calibrated_model.joblib`, `preprocessing_pipeline.joblib`, `feature_list.json`, `model_metadata.json`, `metrics.json`) and updates `models/registry/champion.json`.
+- Switch active champion anytime with `python -m src.promote --version <version>`; `GET /version` reports `model_name`, `model_version`, `training_date`, `git_sha`, `dataset_hash`, and `metrics`, and SQLite monitoring logs record `model_version` on every prediction.
+
 ---
 
 ## MLOps, Monitoring, Load Testing & Deployment
@@ -330,14 +355,22 @@ Measured locally with **Locust 2.48.0** (20 concurrent users, 15s headless run a
 
 | Endpoint | Requests | Failures | Throughput | p50 Latency | p95 Latency |
 |---|---|---|---|---|---|
-| `POST /predict` | 444 | 0 (0.00%) | 32.69 req/s | 140 ms | 400 ms |
-| `GET /health` | 119 | 0 (0.00%) | 8.76 req/s | 9 ms | 73 ms |
-| **Aggregated** | **563** | **0 (0.00%)** | **41.45 req/s** | **110 ms** | **380 ms** |
+| `POST /predict` | 334 | 0 (0.00%) | 28.21 req/s | 190 ms | 520 ms |
+| `GET /health` | 76 | 0 (0.00%) | 6.42 req/s | 26 ms | 140 ms |
+| **Aggregated** | **410** | **0 (0.00%)** | **34.63 req/s** | **160 ms** | **500 ms** |
 
 ### 4. Containerization & Free-Tier Deployment
-- **Docker**: Multi-stage, non-root (`creditwise` user) `Dockerfile` with `HEALTHCHECK` and shared `./models` & `./reports` volumes in `docker-compose.yml`.
-- **CI/CD**: `.github/workflows/docker.yml` builds the image, runs `/health` and `/predict` smoke tests, and pushes to `ghcr.io` on `v*` tags.
-- **Render / Hugging Face Spaces**: Deploy directly using `render.yaml` (Render Blueprint) or a Docker Space on Hugging Face Spaces (`--server.port=7860`). To run without `data/raw/cs-training.csv`, track the small trained `.joblib`/`.json` artifacts in `models/` via Git LFS or attach them as a GitHub Release asset downloaded at container start.
+- **Docker**: Multi-stage, non-root (`creditwise` user) `Dockerfile` with `docker/entrypoint.sh` (`python -m src.bootstrap`), adaptive `HEALTHCHECK`, and shared `./models` & `./reports` volumes in `docker-compose.yml`.
+- **Clean-Clone Bootstrapping**:
+  - `models/.gitkeep` and `reports/.gitkeep` keep empty directories in git so `docker build` succeeds from a clean clone.
+  - At container startup, `python -m src.bootstrap` checks `CREDITWISE_MODELS_DIR`: if no trained artefacts exist and `CREDITWISE_MODEL_URL` is unset, it trains a lightweight synthetic demo fallback model (logged clearly as a demo fallback).
+- **Shipping Real Trained Artefacts (Production)**:
+  1. **GitHub Release Asset (Recommended)**: Package `models/*.joblib` and `models/*.json` into a `.zip` or `.tar.gz` release asset, attach it to a GitHub Release, and set `CREDITWISE_MODEL_URL` (plus optional `CREDITWISE_MODEL_SHA256` for SHA-256 verification) in `render.yaml` / Docker env vars.
+  2. **Git LFS**: Alternatively, track `models/*.joblib` via `git lfs track "models/*.joblib"` before building/pushing to Hugging Face Spaces or Render.
+- **CI/CD**: `.github/workflows/docker.yml` builds the image from a clean checkout, starts the API, verifies `/health` and `/predict` (`HTTP 200`, `risk_probability` in `[0, 1]`), and pushes to `ghcr.io` on `v*` tags.
+- **Render / Hugging Face Spaces**:
+  - **Render**: Connect your GitHub repo on Render → **New Blueprint** → select `render.yaml` (free-tier Docker services `creditwise-api` on `/health` and `creditwise-ui` on `/_stcore/health`). Optionally set `CREDITWISE_MODEL_URL` + `CREDITWISE_MODEL_SHA256` to load the real Kaggle-trained bundle instead of the synthetic demo fallback.
+  - **Hugging Face Spaces**: Create a new **Docker** Space, push the repository (with `CMD ["streamlit", "run", "app/app.py", "--server.port=7860", "--server.address=0.0.0.0"]` or `PORT=7860`), and set `CREDITWISE_MODEL_URL` in Space Secrets/Variables.
 
 ---
 

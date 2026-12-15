@@ -74,9 +74,7 @@ def test_psi_drift_detects_income_shift(tmp_path):
     stable_df = ref_features.copy()
     stable_df["probability"] = ref_probs
     stable_report = compute_drift_report(ref_features, ref_probs, stable_df)
-    income_stable = stable_report.loc[
-        stable_report["Feature / Signal"] == "MonthlyIncome", "PSI"
-    ].iloc[0]
+    income_stable = stable_report.loc[stable_report["Feature / Signal"] == "MonthlyIncome", "PSI"].iloc[0]
     assert income_stable < PSI_ALERT_THRESHOLD
 
     # Drifted sample helper check (returns 11-row PSI drift report)

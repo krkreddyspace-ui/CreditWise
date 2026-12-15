@@ -26,22 +26,55 @@ FEATURE_SPECS: dict[str, dict[str, Any]] = {
     "NumberOfOpenCreditLinesAndLoans": {"mutable": False},
     "NumberRealEstateLoansOrLines": {"mutable": False},
     "RevolvingUtilizationOfUnsecuredLines": {
-        "mutable": True, "min": 0.0, "max": 50.0, "direction": "decrease", "unit_cost": 1.0, "scale": 1.0,
+        "mutable": True,
+        "min": 0.0,
+        "max": 50.0,
+        "direction": "decrease",
+        "unit_cost": 1.0,
+        "scale": 1.0,
     },
     "NumberOfTime30-59DaysPastDueNotWorse": {
-        "mutable": True, "min": 0, "max": 50, "direction": "decrease", "unit_cost": 1.2, "scale": 1.0, "is_int": True,
+        "mutable": True,
+        "min": 0,
+        "max": 50,
+        "direction": "decrease",
+        "unit_cost": 1.2,
+        "scale": 1.0,
+        "is_int": True,
     },
     "NumberOfTime60-89DaysPastDueNotWorse": {
-        "mutable": True, "min": 0, "max": 50, "direction": "decrease", "unit_cost": 1.4, "scale": 1.0, "is_int": True,
+        "mutable": True,
+        "min": 0,
+        "max": 50,
+        "direction": "decrease",
+        "unit_cost": 1.4,
+        "scale": 1.0,
+        "is_int": True,
     },
     "NumberOfTimes90DaysLate": {
-        "mutable": True, "min": 0, "max": 50, "direction": "decrease", "unit_cost": 1.6, "scale": 1.0, "is_int": True,
+        "mutable": True,
+        "min": 0,
+        "max": 50,
+        "direction": "decrease",
+        "unit_cost": 1.6,
+        "scale": 1.0,
+        "is_int": True,
     },
     "DebtRatio": {
-        "mutable": True, "min": 0.0, "max": 50.0, "direction": "decrease", "unit_cost": 2.0, "scale": 1.0,
+        "mutable": True,
+        "min": 0.0,
+        "max": 50.0,
+        "direction": "decrease",
+        "unit_cost": 2.0,
+        "scale": 1.0,
     },
     "MonthlyIncome": {
-        "mutable": True, "min": 0.0, "max": 500000.0, "direction": "increase", "unit_cost": 3.5, "scale": 5000.0,
+        "mutable": True,
+        "min": 0.0,
+        "max": 500000.0,
+        "direction": "increase",
+        "unit_cost": 3.5,
+        "scale": 5000.0,
     },
 }
 
@@ -177,17 +210,21 @@ def generate_counterfactual_recourse(
         mod_v = best_profile.get(k)
         if orig_v != mod_v:
             direction = "Reduced" if float(mod_v or 0) < float(orig_v or 0) else "Increased"
-            delta_table.append({
-                "Feature": k,
-                "Original": f"{orig_v:,.2f}" if isinstance(orig_v, (int, float)) else str(orig_v),
-                "Target Recourse": f"{mod_v:,.2f}" if isinstance(mod_v, (int, float)) else str(mod_v),
-                "Change Direction": direction,
-            })
-            steps.append({
-                "feature": k,
-                "action": f"{direction} {k} from {orig_v} to {mod_v}.",
-                "impact": f"Cost: {FEATURE_SPECS.get(k, {}).get('unit_cost', 1.0):.1f}",
-            })
+            delta_table.append(
+                {
+                    "Feature": k,
+                    "Original": f"{orig_v:,.2f}" if isinstance(orig_v, (int, float)) else str(orig_v),
+                    "Target Recourse": f"{mod_v:,.2f}" if isinstance(mod_v, (int, float)) else str(mod_v),
+                    "Change Direction": direction,
+                }
+            )
+            steps.append(
+                {
+                    "feature": k,
+                    "action": f"{direction} {k} from {orig_v} to {mod_v}.",
+                    "impact": f"Cost: {FEATURE_SPECS.get(k, {}).get('unit_cost', 1.0):.1f}",
+                }
+            )
 
     abs_change_pp = round((best_prob - base_prob) * 100, 2)
     rel_change_pct = round(((best_prob - base_prob) / base_prob) * 100, 1) if base_prob > 0 else 0.0

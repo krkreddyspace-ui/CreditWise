@@ -68,6 +68,7 @@ MODEL_COLOURS = {
 # Credit-risk & bootstrap helper metrics
 # ---------------------------------------------------------------------------
 
+
 def compute_ks_statistic(y_true: np.ndarray, y_prob: np.ndarray) -> float:
     """Compute Kolmogorov-Smirnov (KS) statistic: max(TPR - FPR)."""
     y_true = np.asarray(y_true)
@@ -137,6 +138,7 @@ def bootstrap_roc_auc_ci(
 # Single-model metrics
 # ---------------------------------------------------------------------------
 
+
 def compute_metrics(
     model_name: str,
     y_true: np.ndarray,
@@ -198,6 +200,7 @@ def compute_metrics(
 # Comparison table
 # ---------------------------------------------------------------------------
 
+
 def build_comparison_table(all_metrics: list[dict]) -> pd.DataFrame:
     """Convert per-model metric dicts into a credit-risk comparison DataFrame."""
     raw_df = pd.DataFrame(all_metrics)
@@ -244,6 +247,7 @@ def save_comparison_table(df: pd.DataFrame, path: Path = MODEL_COMPARISON_FILE) 
 # Confusion matrix plot
 # ---------------------------------------------------------------------------
 
+
 def plot_confusion_matrix(
     model_name: str,
     y_true: np.ndarray,
@@ -255,17 +259,17 @@ def plot_confusion_matrix(
     Labels clearly identify TP / TN / FP / FN for the positive (default) class.
     """
     cm = confusion_matrix(y_true, y_pred)
-    labels = [["TN\n(Predicted: No Default\nActual: No Default)",
-                "FP\n(Predicted: Default\nActual: No Default)"],
-               ["FN\n(Predicted: No Default\nActual: Default)",
-                "TP\n(Predicted: Default\nActual: Default)"]]
 
     fig, ax = plt.subplots(figsize=(7, 5))
     sns.heatmap(
-        cm, annot=True, fmt="d", cmap="Blues",
+        cm,
+        annot=True,
+        fmt="d",
+        cmap="Blues",
         xticklabels=["Predicted: No Default", "Predicted: Default"],
         yticklabels=["Actual: No Default", "Actual: Default"],
-        ax=ax, linewidths=0.5,
+        ax=ax,
+        linewidths=0.5,
     )
     ax.set_title(f"Confusion Matrix — {model_name}", fontsize=13, pad=12)
     ax.set_xlabel("Predicted Label")
@@ -283,6 +287,7 @@ def plot_confusion_matrix(
 # ---------------------------------------------------------------------------
 # ROC curve (all models on one plot)
 # ---------------------------------------------------------------------------
+
 
 def plot_roc_curves(
     results: dict[str, dict],
@@ -305,7 +310,7 @@ def plot_roc_curves(
     for name, res in results.items():
         fpr, tpr, _ = roc_curve(y_true, res["y_prob"])
         auc = res.get("roc_auc", roc_auc_score(y_true, res["y_prob"]))
-        colour = MODEL_COLOURS.get(name, None)
+        colour = MODEL_COLOURS.get(name)
         ax.plot(fpr, tpr, lw=2, label=f"{name}  (AUC = {auc:.4f})", color=colour)
 
     ax.plot([0, 1], [0, 1], "k--", lw=1, label="Random Classifier")
@@ -328,6 +333,7 @@ def plot_roc_curves(
 # Precision-Recall curve (all models)
 # ---------------------------------------------------------------------------
 
+
 def plot_pr_curves(
     results: dict[str, dict],
     y_true: np.ndarray,
@@ -341,13 +347,12 @@ def plot_pr_curves(
     fig, ax = plt.subplots(figsize=(8, 6))
 
     baseline = y_true.mean()
-    ax.axhline(baseline, color="k", linestyle="--", lw=1,
-               label=f"Baseline (class freq = {baseline:.3f})")
+    ax.axhline(baseline, color="k", linestyle="--", lw=1, label=f"Baseline (class freq = {baseline:.3f})")
 
     for name, res in results.items():
         prec, rec, _ = precision_recall_curve(y_true, res["y_prob"])
         pr_auc = res.get("pr_auc", average_precision_score(y_true, res["y_prob"]))
-        colour = MODEL_COLOURS.get(name, None)
+        colour = MODEL_COLOURS.get(name)
         ax.plot(rec, prec, lw=2, label=f"{name}  (PR-AUC = {pr_auc:.4f})", color=colour)
 
     ax.set_xlabel("Recall")
@@ -368,6 +373,7 @@ def plot_pr_curves(
 # Calibration curve
 # ---------------------------------------------------------------------------
 
+
 def plot_calibration_curves(
     results: dict[str, dict],
     y_true: np.ndarray,
@@ -382,10 +388,8 @@ def plot_calibration_curves(
     ax.plot([0, 1], [0, 1], "k--", lw=1, label="Perfectly Calibrated")
 
     for name, res in results.items():
-        prob_true, prob_pred = calibration_curve(
-            y_true, res["y_prob"], n_bins=n_bins, strategy="uniform"
-        )
-        colour = MODEL_COLOURS.get(name, None)
+        prob_true, prob_pred = calibration_curve(y_true, res["y_prob"], n_bins=n_bins, strategy="uniform")
+        colour = MODEL_COLOURS.get(name)
         ax.plot(prob_pred, prob_true, marker="o", lw=2, label=name, color=colour)
 
     ax.set_xlabel("Mean Predicted Probability")

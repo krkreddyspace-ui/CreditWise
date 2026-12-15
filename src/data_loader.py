@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 # Public API
 # ---------------------------------------------------------------------------
 
+
 def load_raw_data(filepath: Path = RAW_DATA_FILE) -> pd.DataFrame:
     """Load the Give Me Some Credit CSV and perform basic structural checks.
 
@@ -72,7 +73,9 @@ def load_raw_data(filepath: Path = RAW_DATA_FILE) -> pd.DataFrame:
 
     logger.info(
         "Dataset loaded: %d rows × %d columns  |  target='%s'",
-        len(df), df.shape[1], TARGET_COLUMN,
+        len(df),
+        df.shape[1],
+        TARGET_COLUMN,
     )
     return df
 
@@ -107,8 +110,7 @@ def get_dataset_summary(df: pd.DataFrame) -> dict:
         "duplicate_rows": int(df.duplicated().sum()),
         "target_distribution": target_counts,
         "target_imbalance_ratio": (
-            round(target_counts.get(0, 0) / target_counts.get(1, 1), 2)
-            if target_counts else None
+            round(target_counts.get(0, 0) / target_counts.get(1, 1), 2) if target_counts else None
         ),
     }
 
@@ -116,6 +118,7 @@ def get_dataset_summary(df: pd.DataFrame) -> dict:
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------
+
 
 def clean_raw_data(df: pd.DataFrame) -> pd.DataFrame:
     """Apply light cleaning based on EDA findings before preprocessing.
@@ -192,6 +195,5 @@ def _validate_schema(df: pd.DataFrame) -> None:
     extra = actual - expected
     if extra:
         logger.warning(
-            "Unexpected extra columns found (will be ignored during "
-            "preprocessing): %s", sorted(extra)
+            "Unexpected extra columns found (will be ignored during preprocessing): %s", sorted(extra)
         )

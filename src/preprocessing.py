@@ -50,6 +50,7 @@ logger = logging.getLogger(__name__)
 # Train / test split
 # ---------------------------------------------------------------------------
 
+
 def split_data(
     df: pd.DataFrame,
     test_size: float = TEST_SIZE,
@@ -83,17 +84,19 @@ def split_data(
     stratify = y if STRATIFY_SPLIT else None
 
     X_train, X_test, y_train, y_test = train_test_split(
-        X, y,
+        X,
+        y,
         test_size=test_size,
         random_state=random_state,
         stratify=stratify,
     )
 
     logger.info(
-        "Train/test split: %d train rows | %d test rows  "
-        "(default rate — train: %.2f%%  test: %.2f%%)",
-        len(X_train), len(X_test),
-        y_train.mean() * 100, y_test.mean() * 100,
+        "Train/test split: %d train rows | %d test rows  (default rate — train: %.2f%%  test: %.2f%%)",
+        len(X_train),
+        len(X_test),
+        y_train.mean() * 100,
+        y_test.mean() * 100,
     )
     return X_train, X_test, y_train, y_test
 
@@ -101,6 +104,7 @@ def split_data(
 # ---------------------------------------------------------------------------
 # Preprocessing pipeline builder
 # ---------------------------------------------------------------------------
+
 
 def build_preprocessing_pipeline(scale_features: bool = True) -> Pipeline:
     """Create a scikit-learn Pipeline for numerical feature preprocessing.
@@ -141,6 +145,7 @@ def build_preprocessing_pipeline(scale_features: bool = True) -> Pipeline:
 # Convenience: fit and return transformed arrays with feature names
 # ---------------------------------------------------------------------------
 
+
 def fit_pipeline(
     pipeline: Pipeline,
     X_train: pd.DataFrame,
@@ -167,7 +172,8 @@ def fit_pipeline(
 
     logger.info(
         "Preprocessing complete: X_train shape %s | X_test shape %s",
-        X_train_tf.shape, X_test_tf.shape,
+        X_train_tf.shape,
+        X_test_tf.shape,
     )
     return X_train_tf, X_test_tf, pipeline
 
@@ -175,6 +181,7 @@ def fit_pipeline(
 # ---------------------------------------------------------------------------
 # Feature-name helper (for SHAP and reporting)
 # ---------------------------------------------------------------------------
+
 
 def get_feature_names(include_engineered: bool = False) -> list:
     """Return the ordered list of feature names after preprocessing.
@@ -196,5 +203,6 @@ def get_feature_names(include_engineered: bool = False) -> list:
     names = list(EXPECTED_FEATURE_COLUMNS)
     if include_engineered:
         from src.feature_engineering import ENGINEERED_FEATURE_NAMES
+
         names.extend(ENGINEERED_FEATURE_NAMES)
     return names

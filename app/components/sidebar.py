@@ -48,16 +48,18 @@ def render_sidebar(model_metadata: dict[str, Any]) -> str:
                 "🔍 Explainability & Recourse",
                 "🧪 What-If Simulator",
                 "📡 Monitoring",
-                "📘 Methodology & Ethics"
+                "📘 Methodology & Ethics",
             ],
             index=0,
-            label_visibility="visible"
+            label_visibility="visible",
         )
 
         st.markdown("<div style='margin-top: 1rem;'></div>", unsafe_allow_html=True)
 
         # Stitch Light / Dark Theme Toggle
-        dark_mode = st.toggle("Dark Canvas Mode", value=st.session_state.get("cw_dark_mode", False), key="cw_dark_mode")
+        dark_mode = st.toggle(
+            "Dark Canvas Mode", value=st.session_state.get("cw_dark_mode", False), key="cw_dark_mode"
+        )
         if dark_mode:
             st.markdown(
                 "<script>window.parent.document.body.classList.add('cw-dark-theme');</script>",

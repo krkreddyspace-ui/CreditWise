@@ -99,12 +99,12 @@ def create_confusion_matrix_heatmap(cm: np.ndarray, model_name: str = "XGBoost")
 
     annotations = [
         [
-            f"<b>True Neg (TN)</b><br><span style='font-size:1.15rem; color:#ffffff;'>{tn:,}</span><br><span style='font-size:0.75rem; color:#e2e8f0;'>({tn/total*100:.1f}%)</span>",
-            f"<b>False Pos (FP)</b><br><span style='font-size:1.15rem; color:#ffffff;'>{fp:,}</span><br><span style='font-size:0.75rem; color:#e2e8f0;'>({fp/total*100:.1f}%)</span>",
+            f"<b>True Neg (TN)</b><br><span style='font-size:1.15rem; color:#ffffff;'>{tn:,}</span><br><span style='font-size:0.75rem; color:#e2e8f0;'>({tn / total * 100:.1f}%)</span>",
+            f"<b>False Pos (FP)</b><br><span style='font-size:1.15rem; color:#ffffff;'>{fp:,}</span><br><span style='font-size:0.75rem; color:#e2e8f0;'>({fp / total * 100:.1f}%)</span>",
         ],
         [
-            f"<b>False Neg (FN)</b><br><span style='font-size:1.15rem; color:#ffffff;'>{fn:,}</span><br><span style='font-size:0.75rem; color:#e2e8f0;'>({fn/total*100:.1f}%)</span>",
-            f"<b>True Pos (TP)</b><br><span style='font-size:1.15rem; color:#ffffff;'>{tp:,}</span><br><span style='font-size:0.75rem; color:#e2e8f0;'>({tp/total*100:.1f}%)</span>",
+            f"<b>False Neg (FN)</b><br><span style='font-size:1.15rem; color:#ffffff;'>{fn:,}</span><br><span style='font-size:0.75rem; color:#e2e8f0;'>({fn / total * 100:.1f}%)</span>",
+            f"<b>True Pos (TP)</b><br><span style='font-size:1.15rem; color:#ffffff;'>{tp:,}</span><br><span style='font-size:0.75rem; color:#e2e8f0;'>({tp / total * 100:.1f}%)</span>",
         ],
     ]
 
@@ -176,7 +176,9 @@ def create_shap_summary_bar_chart(shap_df: pd.DataFrame) -> go.Figure:
 
     fig.update_layout(
         **get_plotly_layout(),
-        title=dict(text="Top 10 Global SHAP Feature Importance (|SHAP|)", font=dict(size=14, color=_title_color())),
+        title=dict(
+            text="Top 10 Global SHAP Feature Importance (|SHAP|)", font=dict(size=14, color=_title_color())
+        ),
         xaxis_title="Mean |SHAP Value| (Impact on Model Output)",
         yaxis_title="",
         height=380,
