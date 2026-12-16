@@ -106,7 +106,7 @@ test.describe.serial("CreditWise Console E2E (synthetic fallback uvicorn)", () =
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(`${BASE_URL}/app`, { waitUntil: "networkidle" });
 
-    await expect(page.getByRole("heading", { name: "Portfolio overview" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Credit risk dashboard" })).toBeVisible();
     await page.getByRole("button", { name: "New assessment" }).click();
     // Demo model notice must be visible
     await expect(page.getByText(/Demo model active:/i)).toBeVisible();
@@ -116,8 +116,6 @@ test.describe.serial("CreditWise Console E2E (synthetic fallback uvicorn)", () =
     const presetBtn = page.getByRole("button", { name: /Severe utilization/i });
     await expect(presetBtn).toBeVisible();
     await presetBtn.click();
-
-    await page.getByRole("button", { name: /Run risk assessment/i }).click();
 
     // Wait for prediction probability, conformal interval, decision ruler, SHAP, narrative, and recourse
     await expect(page.getByTestId("assess-prob")).toBeVisible({ timeout: 20_000 });
@@ -240,6 +238,19 @@ test.describe.serial("CreditWise Console E2E (synthetic fallback uvicorn)", () =
       .getByRole("button", { name: /Load preloaded portfolio \(250 rows\)/i })
       .click();
     await expect(page.getByText(/Page 1 of 5/i)).toBeVisible({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    const row = page.getByRole("row").filter({ has: page.getByRole("button", { name: "View details for row 51", exact: true }) });
+    const score = await row.getByRole("cell").nth(1).innerText();
+    const age = await row.getByRole("cell").last().innerText();
+    await row.getByRole("cell").nth(1).click();
+    const details = page.getByRole("dialog", { name: /Row 51/ });
+    await expect(details.locator("#field-age")).toHaveValue(age);
+    await expect(details.getByTestId("assess-prob")).toHaveText(score);
+    await expect(details.getByText(/Underwriting context:/i)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(details).toHaveCount(0);
+    await expect(page.getByText(/Page 2 of 5/i)).toBeVisible();
+    await page.getByRole("button", { name: "Previous", exact: true }).click();
     await page.screenshot({ path: path.join(ASSETS_DIR, "web_batch.png"), fullPage: true });
   });
 
@@ -252,7 +263,7 @@ test.describe.serial("CreditWise Console E2E (synthetic fallback uvicorn)", () =
     stopProcessTree(serverProc);
     serverProc = null;
 
-    await page.getByRole("button", { name: /Run risk assessment/i }).click();
+    await page.locator("#field-age").fill("57");
     await expect(page.getByRole("alert").first()).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText(/Unable to reach the FastAPI server/i).first()).toBeVisible();
   });

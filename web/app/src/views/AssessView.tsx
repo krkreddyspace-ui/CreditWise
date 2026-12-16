@@ -12,7 +12,6 @@ import type {
 } from "@shared/types";
 import { api, ApiClientError, isAbortError } from "../api/client";
 import { DecisionRuler } from "../components/DecisionRuler";
-import { EmptyState } from "../components/EmptyState";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { DownloadIcon } from "../components/Icons";
 import { ShapDriversChart } from "../components/ShapDriversChart";
@@ -52,12 +51,14 @@ function initPart<T>(): AsyncPart<T> {
 }
 
 interface AssessViewProps {
+  batchProfile?: ApplicantProfile;
   draft: ApplicantDraft;
   onDraftChange: (next: ApplicantDraft) => void;
   onLoadProfile: (profile: ApplicantProfile) => ApplicantDraft;
 }
 
 export function AssessView({
+  batchProfile,
   draft,
   onDraftChange,
   onLoadProfile,
@@ -76,6 +77,7 @@ export function AssessView({
   const [narrativePart, setNarrativePart] = useState<AsyncPart<NarrativeResponse>>(initPart);
   const [recoursePart, setRecoursePart] = useState<AsyncPart<RecourseResponse>>(initPart);
   const [lastAssessedProfile, setLastAssessedProfile] = useState<ApplicantProfile | null>(null);
+  const [logStatus, setLogStatus] = useState<AsyncPart<SinglePredictionResponse>["status"]>("idle");
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfError, setPdfError] = useState<ApiClientError | null>(null);
 
@@ -142,7 +144,7 @@ export function AssessView({
       };
 
       const p1 = api
-        .predict(profileToRun, controller.signal)
+        .simulate(profileToRun, controller.signal)
         .then((data) => {
           if (!controller.signal.aborted) {
             setPredictPart({ status: "success", data, error: null });
@@ -219,6 +221,7 @@ export function AssessView({
   const clearAssessment = () => {
     activeRunRef.current?.abort();
     setLastAssessedProfile(null);
+    setLogStatus("idle");
     setPredictPart(initPart());
     setConformalPart(initPart());
     setExplainPart(initPart());
@@ -245,22 +248,38 @@ export function AssessView({
     });
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
-    event.preventDefault();
+  // Keep edits out of monitoring and coalesce rapid keystrokes into one preview.
+  useEffect(() => {
+    if (remainingSeconds > 0 || predictPart.status !== "idle") return;
     const { profile, errors } = validateAndBuildProfile(draft);
-    setFieldErrors(errors);
     if (!profile) {
-      const firstKey = Object.keys(errors)[0];
-      if (firstKey) {
-        document.getElementById(`field-${firstKey}`)?.focus();
-      }
+      setFieldErrors(errors);
       return;
     }
-    const defaultsUsed: string[] = [];
-    if (draft.MonthlyIncome.trim() === "") defaultsUsed.push("MonthlyIncome=5500");
-    if (draft.NumberOfDependents.trim() === "") defaultsUsed.push("NumberOfDependents=1");
-    setAppliedDefaults(defaultsUsed);
-    void runAssessment(profile);
+    const timer = window.setTimeout(() => {
+      const defaultsUsed: string[] = [];
+      if (draft.MonthlyIncome.trim() === "") defaultsUsed.push("MonthlyIncome=5500");
+      if (draft.NumberOfDependents.trim() === "") defaultsUsed.push("NumberOfDependents=1");
+      setAppliedDefaults(defaultsUsed);
+      void runAssessment(profile);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [draft, predictPart.status, remainingSeconds, runAssessment]);
+
+  const logAssessment = async () => {
+    const signal = activeRunRef.current?.signal;
+    if (!lastAssessedProfile || !signal || signal.aborted) return;
+    setLogStatus("loading");
+    try {
+      await api.predict(lastAssessedProfile, signal);
+      if (!signal.aborted) setLogStatus("success");
+    } catch (err) {
+      if (signal.aborted) return;
+      if (err instanceof ApiClientError && err.retryAfterSeconds) {
+        startCountdown(err.retryAfterSeconds);
+      }
+      setLogStatus("error");
+    }
   };
 
   const handleApplyPreset = (preset: ExampleApplicantPreset) => {
@@ -273,7 +292,7 @@ export function AssessView({
   const handleResetDefaults = () => {
     clearAssessment();
     setActivePresetId(null);
-    onLoadProfile(DEFAULT_PROFILE);
+    onLoadProfile(batchProfile ?? DEFAULT_PROFILE);
     setFieldErrors({});
   };
 
@@ -312,13 +331,6 @@ export function AssessView({
     explainPart.status !== "idle" ||
     narrativePart.status !== "idle" ||
     recoursePart.status !== "idle";
-
-  const isRunning =
-    predictPart.status === "loading" ||
-    conformalPart.status === "loading" ||
-    explainPart.status === "loading" ||
-    narrativePart.status === "loading" ||
-    recoursePart.status === "loading";
 
   const fieldGroups: Array<{
     id: "exposure" | "delinquency" | "demographics";
@@ -364,7 +376,9 @@ export function AssessView({
         <div>
           <h1>Applicant Risk Assessment</h1>
           <p className="screen-lead">
-            Estimate the chance of serious delinquency within two years and explore the factors behind it.
+            {batchProfile
+              ? "Explore this applicant’s risk factors. Changes here only affect this preview."
+              : "Estimate the chance of serious delinquency within two years and explore the factors behind it."}
           </p>
         </div>
         {lastAssessedProfile && predictPart.status === "success" ? (
@@ -393,48 +407,51 @@ export function AssessView({
         <section className="panel" aria-labelledby="form-heading">
           <div className="panel-header-row">
             <h2 id="form-heading">Applicant inputs</h2>
+            <span className="chip chip--cool">Auto-update on</span>
 
           </div>
 
-          <div className="preset-block" aria-label="Illustrative input presets">
-            <div className="preset-block__head">
-              <span className="preset-block__title">Try a sample profile</span>
-              <span className="chip chip--cool">Simulated</span>
-            </div>
-            {presetsLoading ? (
-              <div className="preset-skeleton" aria-busy="true" aria-label="Loading presets">
-                <div className="skeleton-pill" />
-                <div className="skeleton-pill" />
-                <div className="skeleton-pill" />
+          {!batchProfile && (
+            <div className="preset-block" aria-label="Illustrative input presets">
+              <div className="preset-block__head">
+                <span className="preset-block__title">Try a sample profile</span>
+                <span className="chip chip--cool">Simulated</span>
               </div>
-            ) : presets.length > 0 ? (
-              <>
-                <div className="preset-buttons">
-                  {presets.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      aria-pressed={activePresetId === preset.id}
-                      className={`btn btn--secondary btn--sm ${
-                        activePresetId === preset.id ? "btn--preset-active" : ""
-                      }`}
-                      onClick={() => handleApplyPreset(preset)}
-                      title={preset.summary}
-                    >
-                      {preset.title}
-                    </button>
-                  ))}
+              {presetsLoading ? (
+                <div className="preset-skeleton" aria-busy="true" aria-label="Loading presets">
+                  <div className="skeleton-pill" />
+                  <div className="skeleton-pill" />
+                  <div className="skeleton-pill" />
                 </div>
-                {presetsNote ? <p className="field-helper">{presetsNote}</p> : null}
-              </>
-            ) : (
-              <p className="field-helper">
-                Example presets unavailable; enter applicant metrics below directly.
-              </p>
-            )}
-          </div>
+              ) : presets.length > 0 ? (
+                <>
+                  <div className="preset-buttons">
+                    {presets.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        aria-pressed={activePresetId === preset.id}
+                        className={`btn btn--secondary btn--sm ${
+                          activePresetId === preset.id ? "btn--preset-active" : ""
+                        }`}
+                        onClick={() => handleApplyPreset(preset)}
+                        title={preset.summary}
+                      >
+                        {preset.title}
+                      </button>
+                    ))}
+                  </div>
+                  {presetsNote ? <p className="field-helper">{presetsNote}</p> : null}
+                </>
+              ) : (
+                <p className="field-helper">
+                  Example presets unavailable; enter applicant metrics below directly.
+                </p>
+              )}
+            </div>
+          )}
 
-          <form onSubmit={handleSubmit} noValidate className="applicant-form">
+          <form onSubmit={(event) => event.preventDefault()} noValidate className="applicant-form">
             {fieldGroups.map((group) => (
               <fieldset key={group.id} className="field-group">
                 <legend className="field-group__legend">{group.heading}</legend>
@@ -463,12 +480,14 @@ export function AssessView({
                           aria-describedby={err ? `${helperId} ${errorId}` : helperId}
                           className="text-input"
                         />
-                        <p id={helperId} className="field-helper">
-                          {meta.helper} <span className="field-bounds">{formatConstraintHint(key)}</span>
-                        </p>
-                        <p id={errorId} className="field-error" role={err ? "alert" : undefined}>
-                          {err ?? ""}
-                        </p>
+                        <div>
+                          <p id={helperId} className="field-helper">
+                            {meta.helper} <span className="field-bounds">{formatConstraintHint(key)}</span>
+                          </p>
+                          <p id={errorId} className="field-error" role={err ? "alert" : undefined}>
+                            {err ?? ""}
+                          </p>
+                        </div>
                       </div>
                     );
                   })}
@@ -477,24 +496,27 @@ export function AssessView({
             ))}
 
             <div className="form-actions">
-              <button
-                type="submit"
-                className="btn btn--primary"
-                disabled={isRunning || remainingSeconds > 0}
-              >
-                {isRunning
-                  ? "Running assessment…"
-                  : remainingSeconds > 0
-                    ? `Rate limit (${remainingSeconds}s)`
-                    : "Run risk assessment"}
-              </button>
+              {!batchProfile && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn--primary"
+                    disabled={predictPart.status !== "success" || remainingSeconds > 0 ||
+                      logStatus === "loading" || logStatus === "success"}
+                    onClick={() => void logAssessment()}
+                  >
+                    {logStatus === "loading" ? "Logging…" : logStatus === "success"
+                      ? "Logged to monitoring" : "Log to monitoring"}
+                  </button>
+                  {logStatus === "error" && <span role="alert">Could not log assessment. Try again.</span>}
+                </>
+              )}
               <button
                 type="button"
                 className="btn btn--secondary btn--sm"
                 onClick={handleResetDefaults}
-                disabled={isRunning}
               >
-                Reset fields
+                {batchProfile ? "Restore original values" : "Reset fields"}
               </button>
               <span className="muted-inline">
                 Optional blanks apply API defaults (<code>MonthlyIncome = 5500</code>,{" "}
@@ -508,24 +530,13 @@ export function AssessView({
           <h2 id="results-heading">Assessment output</h2>
 
           {!hasStarted ? (
-            <EmptyState
-              heading="Ready to assess"
-              whatAppearsHere="Choose a sample or enter applicant details to see the estimated risk, prediction interval, and key factors."
-              whyItMatters="Results appear here as each calculation finishes."
-              action={
-                <button
-                  type="button"
-                  className="btn btn--primary"
-                  onClick={() => {
-                    const { profile, errors } = validateAndBuildProfile(draft);
-                    setFieldErrors(errors);
-                    if (profile) void runAssessment(profile);
-                  }}
-                >
-                  Assess current values
-                </button>
-              }
-            />
+            <p className="muted-inline" role="status">
+              {Object.keys(fieldErrors).length > 0
+                ? "Correct the highlighted inputs to update the assessment."
+                : remainingSeconds > 0
+                  ? `Updating in ${remainingSeconds}s…`
+                  : "Updating assessment…"}
+            </p>
           ) : (
             <div className="results-stack">
               {/* Primary probability & Conformal uncertainty */}
@@ -613,55 +624,6 @@ export function AssessView({
                 ) : null}
               </div>
 
-              {/* Deterministic Narrative */}
-              <div className="result-section">
-                <h3>SHAP-grounded narrative</h3>
-                {narrativePart.status === "loading" ? (
-                  <SkeletonBlock variant="panel" lines={4} label="Generating narrative" />
-                ) : narrativePart.status === "error" ? (
-                  <ErrorBanner error={narrativePart.error} title="Narrative unavailable" />
-                ) : narrativePart.data ? (
-                  <div className="narrative-box">
-                    <div className="narrative-box__headline">
-                      {narrativePart.data.executive_headline}
-                    </div>
-                    <p className="narrative-box__summary">
-                      {narrativePart.data.plain_english_summary}
-                    </p>
-                    <p className="narrative-box__rec">
-                      <strong>Underwriting context:</strong>{" "}
-                      {narrativePart.data.underwriting_recommendation}
-                    </p>
-                    <div className="narrative-lists">
-                      <div>
-                        <h4>Risk-increasing drivers</h4>
-                        <ul>
-                          {narrativePart.data.key_risk_drivers.length > 0 ? (
-                            narrativePart.data.key_risk_drivers.map((item, i) => (
-                              <li key={i}>{renderFormattedDriver(item)}</li>
-                            ))
-                          ) : (
-                            <li>No major risk-increasing drivers flagged.</li>
-                          )}
-                        </ul>
-                      </div>
-                      <div>
-                        <h4>Mitigating factors</h4>
-                        <ul>
-                          {narrativePart.data.key_strengths.length > 0 ? (
-                            narrativePart.data.key_strengths.map((item, i) => (
-                              <li key={i}>{renderFormattedDriver(item)}</li>
-                            ))
-                          ) : (
-                            <li>No strong mitigating factors flagged.</li>
-                          )}
-                        </ul>
-                      </div>
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-
               {/* Constrained Counterfactual Recourse */}
               <div className="result-section">
                 <h3>Minimal-cost constrained recourse</h3>
@@ -730,11 +692,64 @@ export function AssessView({
               </div>
             </div>
           )}
-
-          <div className="disclaimer-box" role="note" aria-label="Prototype scope disclaimer">
-            {predictPart.data?.disclaimer || API_APP_DISCLAIMER}
-          </div>
         </section>
+      </div>
+
+      {hasStarted && (
+        <section className="panel assessment-story" aria-labelledby="story-title">
+          <h2 id="story-title">SHAP-grounded narrative</h2>
+          {narrativePart.status === "loading" ? (
+            <SkeletonBlock variant="panel" lines={4} label="Generating narrative" />
+          ) : narrativePart.status === "error" ? (
+            <ErrorBanner error={narrativePart.error} title="Narrative unavailable" />
+          ) : narrativePart.data ? (
+            <div className="narrative-box">
+              <div className="narrative-box__headline">
+                {narrativePart.data.executive_headline}
+              </div>
+              <p className="narrative-box__rec">
+                <strong>Underwriting context:</strong>{" "}
+                {narrativePart.data.underwriting_recommendation}
+              </p>
+              <div className="narrative-lists">
+                <div>
+                  <h4>Risk-increasing drivers</h4>
+                  <ul>
+                    {narrativePart.data.key_risk_drivers.length > 0 ? (
+                      narrativePart.data.key_risk_drivers.map((item, i) => (
+                        <li key={i}>{renderFormattedDriver(item)}</li>
+                      ))
+                    ) : (
+                      <li>No major risk-increasing drivers flagged.</li>
+                    )}
+                  </ul>
+                </div>
+                <div>
+                  <h4>Mitigating factors</h4>
+                  <ul>
+                    {narrativePart.data.key_strengths.length > 0 ? (
+                      narrativePart.data.key_strengths.map((item, i) => (
+                        <li key={i}>{renderFormattedDriver(item)}</li>
+                      ))
+                    ) : (
+                      <li>No strong mitigating factors flagged.</li>
+                    )}
+                  </ul>
+                </div>
+              </div>
+              <details className="assessment-summary">
+                <summary>Full written explanation</summary>
+                <p className="narrative-box__summary">
+                  {narrativePart.data.plain_english_summary}
+                </p>
+              </details>
+            </div>
+          ) : null}
+        </section>
+      )}
+
+      <div className="disclaimer-box" role="note" aria-label="Prototype scope disclaimer">
+        {predictPart.data?.disclaimer || API_APP_DISCLAIMER}
       </div>
     </div>
   );

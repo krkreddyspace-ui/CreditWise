@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MAX_BATCH_SIZE } from "@shared/openapi-constraints";
 import type { ApplicantProfile, SinglePredictionResponse } from "@shared/types";
 import { api, ApiClientError, isAbortError } from "../api/client";
@@ -17,6 +17,9 @@ import {
 import { formatInt, formatPctPoints } from "../domain/format";
 import { useRateLimitCountdown } from "../hooks/useRateLimitCountdown";
 
+import { profileToDraft } from "../domain/applicant";
+import { AssessView } from "./AssessView";
+
 type RiskFilter = "ALL" | "Low Risk" | "Medium Risk" | "High Risk";
 type SortColumn = "row" | "probability" | "risk";
 
@@ -28,7 +31,41 @@ interface ScoredRow {
 
 const PAGE_SIZE = 50;
 
+function ApplicantDialog({ row, onClose }: { row: ScoredRow; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [draft, setDraft] = useState(() => profileToDraft(row.applicant));
+
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+
+  return (
+    <dialog ref={dialog} className="batch-detail" aria-labelledby="batch-detail-title" onClose={onClose}>
+      <div className="batch-detail__bar">
+        <button type="button" className="btn btn--secondary btn--sm" onClick={() => dialog.current?.close()}>
+          ← Back to batch results
+        </button>
+        <strong id="batch-detail-title">Applicant · Row {row.rowIndex}</strong>
+        <span className="muted-inline">
+          Original score {formatPctPoints(row.prediction.probability_percentage, 2)} · {row.prediction.risk_category}
+        </span>
+      </div>
+      <AssessView
+        batchProfile={row.applicant}
+        draft={draft}
+        onDraftChange={setDraft}
+        onLoadProfile={(profile) => {
+          const next = profileToDraft(profile);
+          setDraft(next);
+          return next;
+        }}
+      />
+    </dialog>
+  );
+}
+
 export function BatchView() {
+  const [selectedRow, setSelectedRow] = useState<ScoredRow | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [phase, setPhase] = useState<"idle" | "parsing" | "scoring" | "done">("idle");
@@ -240,6 +277,7 @@ export function BatchView() {
 
   return (
     <div className="screen-stack">
+      {selectedRow && <ApplicantDialog row={selectedRow} onClose={() => setSelectedRow(null)} />}
       <div className="screen-head">
         <div>
           <h1>Portfolio Batch Scoring</h1>
@@ -435,6 +473,7 @@ export function BatchView() {
                   {opt === "ALL" ? "All bands" : opt}
                 </button>
               ))}
+              <span className="batch-hint muted-inline">Select a row to see applicant values and risk factors.</span>
             </div>
 
             <div className="table-scroll">
@@ -476,8 +515,20 @@ export function BatchView() {
                 </thead>
                 <tbody>
                   {pagedRows.map((row) => (
-                    <tr key={row.rowIndex}>
-                      <td className="measured">{row.rowIndex}</td>
+                    <tr key={row.rowIndex} className="batch-result" onClick={(event) => {
+                      event.currentTarget.querySelector("button")?.focus({ preventScroll: true });
+                      setSelectedRow(row);
+                    }}>
+                      <td>
+                        <button
+                          type="button"
+                          className="batch-result__open measured"
+                          aria-label={`View details for row ${row.rowIndex}`}
+                          aria-haspopup="dialog"
+                        >
+                          {row.rowIndex} <span aria-hidden="true">↗</span>
+                        </button>
+                      </td>
                       <td className="measured">
                         {formatPctPoints(row.prediction.probability_percentage, 2)}
                       </td>

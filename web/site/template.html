@@ -474,11 +474,11 @@
             </article>
 
             <article class="evidence-cell">
-              <h3>Age ablation &amp; German</h3>
+              <h3>Effect of removing age</h3>
               <p>
-                Dropping age cut EO to <span class="measured">{{AGE_WITHOUT_EO}}</span>
-                (<span class="measured">{{AGE_WITHOUT_AUC}}</span> vs <span class="measured">{{AGE_WITH_AUC}}</span>). German Credit:
-                <span class="measured">{{GC_AUC}} {{GC_CI}}</span>.
+                Removing age and its derived feature reduced the equal opportunity gap to
+                <span class="measured">{{AGE_WITHOUT_EO}}</span>. Test ROC-AUC fell from
+                <span class="measured">{{AGE_WITH_AUC}}</span> to <span class="measured">{{AGE_WITHOUT_AUC}}</span>.
               </p>
             </article>
           </div>
@@ -503,7 +503,7 @@
             <figure class="workbench-frame">
               <img
                 src="/assets/web_assess.png"
-                alt="Assess workspace showing 10 OpenAPI-validated applicant inputs on the left and default probability, split-conformal bounds, Decision Threshold Ruler, SHAP bars, narrative, and constrained recourse on the right."
+                alt="Applicant inputs alongside the live risk estimate, prediction interval and decision thresholds."
                 loading="lazy"
                 width="1280"
                 height="2400"

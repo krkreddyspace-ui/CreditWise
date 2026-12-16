@@ -111,10 +111,7 @@ export function App() {
       onRetryMeta={loadRuntimeMetadata}
     >
       {route === "overview" ? (
-        <Overview onAssess={(profile) => {
-          if (profile) loadProfile(profile);
-          navigate("assess");
-        }} />
+        <Overview onNavigate={navigate} />
       ) : route === "assess" ? (
         <AssessView
           draft={draft}

@@ -9,24 +9,15 @@ afterEach(() => {
 });
 
 describe("CreditWise Console shell", () => {
-  it("opens the sample overview and filters the explorer without logging scores", async () => {
+  it("opens the dashboard without scoring a sample portfolio", async () => {
     window.history.replaceState(null, "", "/app");
-    const fetchMock = vi.fn(async (url: string) => {
-      const predictions = Array.from({ length: 250 }, (_, index) => index === 0
-        ? { probability: .8, risk_category: "High Risk" }
-        : { probability: .1, risk_category: "Low Risk" });
-      return new Response(JSON.stringify(url.startsWith("/predict/batch") ? { predictions } : {}));
-    });
+    const fetchMock = vi.fn<(url: string) => Promise<Response>>().mockImplementation(async () => new Response("{}"));
     vi.stubGlobal("fetch", fetchMock);
     render(<App />);
-    expect(screen.getByRole("heading", { name: "Portfolio overview" })).toBeInTheDocument();
-    const chart = await screen.findByRole("slider");
-    expect(fetchMock.mock.calls.some(([url]) => url === "/predict/batch?simulation=true")).toBe(true);
-    fireEvent.keyDown(chart, { key: "End" });
-    expect(chart).toHaveAttribute("aria-valuenow", "9");
-    fireEvent.click(screen.getByRole("button", { name: /High Risk/ }));
-    expect(screen.getByText("CW-001")).toBeInTheDocument();
-    expect(screen.queryByText("CW-002")).toBeNull();
+    expect(await screen.findByRole("heading", { name: "Credit risk dashboard" })).toBeInTheDocument();
+    expect(screen.queryByText(/Applicant explorer|Risk distribution|simulated applicants/i)).toBeNull();
+    expect(fetchMock.mock.calls.some(([url]) => url.startsWith("/predict"))).toBe(false);
+    expect(screen.getByRole("button", { name: "Batch scoring" })).toBeInTheDocument();
   });
 
   it("shows the clipped width and clears the score and dossier on edit", async () => {
@@ -34,7 +25,7 @@ describe("CreditWise Console shell", () => {
       "/health": { status: "healthy", is_demo_model: true },
       "/version": { model_name: "Demo", is_demo_model: true },
       "/examples": { presets: [] },
-      "/predict": { probability: 0.1, probability_percentage: 10, risk_category: "Low Risk" },
+      "/predict?simulation=true": { probability: 0.1, probability_percentage: 10, risk_category: "Low Risk" },
       "/conformal": {
         lower_bound: 0, upper_bound: 0.6, lower_bound_pct: 0, upper_bound_pct: 60,
         interval_width: 0.6, margin_of_error: 0.5, confidence_percentage: 95,
@@ -45,7 +36,6 @@ describe("CreditWise Console shell", () => {
     ));
     window.history.replaceState(null, "", "#/assess");
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: /Run risk assessment/i }));
     expect(await screen.findByText(/width 60\.0%/)).toBeInTheDocument();
     expect(screen.getByTestId("assess-prob")).toHaveTextContent("10.00%");
     expect(screen.getByText("Download dossier PDF")).toBeInTheDocument();
@@ -53,6 +43,13 @@ describe("CreditWise Console shell", () => {
     expect(sessionStorage.getItem("creditwise.session_profile.v1")).toBeNull();
     expect(screen.queryByTestId("assess-prob")).toBeNull();
     expect(screen.queryByText("Download dossier PDF")).toBeNull();
+    responses["/predict?simulation=true"] = { probability: 0.2, probability_percentage: 20, risk_category: "Low Risk" };
+    fireEvent.change(screen.getByLabelText(/age.*years/i), { target: { value: "54" } });
+    expect(await screen.findByTestId("assess-prob")).toHaveTextContent("20.00%");
+    const predictions = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).startsWith("/predict"));
+    expect(predictions).toHaveLength(2);
+    expect(predictions[1][0]).toBe("/predict?simulation=true");
+    expect(JSON.parse(String(predictions[1][1]?.body)).age).toBe(54);
   });
 
   it("renders navigation rail, runtime version pill, demo notice, and Assess view", async () => {

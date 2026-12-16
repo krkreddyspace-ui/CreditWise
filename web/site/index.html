@@ -6,7 +6,7 @@
     <title>CreditWise — Audited Credit Delinquency Risk Assessment</title>
     <meta
       name="description"
-      content="Explainable credit-default risk framework achieving 0.8620 isolated test ROC-AUC across 29,879 records with SHAP attribution, conformal bounds, and fairness auditing."
+      content="Explainable credit-default risk framework achieving 0.8619 isolated test ROC-AUC across 29,879 records with SHAP attribution, conformal bounds, and fairness auditing."
     />
     <link rel="canonical" href="https://creditwise-api.onrender.com/" />
     <link rel="icon" type="image/png" href="/favicon.png" />
@@ -14,7 +14,7 @@
     <meta property="og:title" content="CreditWise — Audited Credit Delinquency Risk Assessment" />
     <meta
       property="og:description"
-      content="Isolated test ROC-AUC 0.8620 [0.8532, 0.8704] across 29,879 records with SHAP explanations, split-conformal coverage, constrained recourse, and fairness audit."
+      content="Isolated test ROC-AUC 0.8619 [0.8533, 0.8701] across 29,879 records with SHAP explanations, split-conformal coverage, constrained recourse, and fairness audit."
     />
     <meta property="og:image" content="https://creditwise-api.onrender.com/og-image.png" />
     <meta property="og:image:width" content="1200" />
@@ -68,9 +68,9 @@
           </div>
 
           <aside class="hero-stat-panel" aria-label="Champion isolated test result">
-            <div class="hero-reading" data-count-target="0.8620">0.8620</div>
+            <div class="hero-reading" data-count-target="0.8619">0.8619</div>
             <p class="hero-stat-unit">
-              Isolated test ROC-AUC <span class="measured">[0.8532, 0.8704]</span> on
+              Isolated test ROC-AUC <span class="measured">[0.8533, 0.8701]</span> on
               <span class="measured">29,879</span> held-out borrowers
             </p>
             <dl class="hero-facts">
@@ -80,11 +80,11 @@
               </div>
               <div>
                 <dt>5-fold CV</dt>
-                <dd class="measured">0.8618 ± 0.0039</dd>
+                <dd class="measured">0.8620 ± 0.0040</dd>
               </div>
               <div>
                 <dt>KS / Brier</dt>
-                <dd class="measured">0.5786 / 0.0494</dd>
+                <dd class="measured">0.5744 / 0.0495</dd>
               </div>
             </dl>
           </aside>
@@ -123,38 +123,38 @@
                     <tbody>
                       <tr class="is-champion">
       <th scope="row">XGBoost (Unweighted)</th>
-      <td class="measured">0.8618 ± 0.0039</td>
-      <td class="measured">0.8620</td>
-      <td class="measured">0.5786</td>
-      <td class="measured">0.0494</td>
+      <td class="measured">0.8620 ± 0.0040</td>
+      <td class="measured">0.8619</td>
+      <td class="measured">0.5744</td>
+      <td class="measured">0.0495</td>
     </tr>
 <tr>
       <th scope="row">XGBoost</th>
-      <td class="measured">0.8592 ± 0.0040</td>
-      <td class="measured">0.8602</td>
-      <td class="measured">0.5751</td>
-      <td class="measured">0.1120</td>
+      <td class="measured">0.8598 ± 0.0040</td>
+      <td class="measured">0.8604</td>
+      <td class="measured">0.5720</td>
+      <td class="measured">0.1116</td>
     </tr>
 <tr>
       <th scope="row">Logistic Regression</th>
-      <td class="measured">0.8543 ± 0.0047</td>
+      <td class="measured">0.8544 ± 0.0047</td>
       <td class="measured">0.8531</td>
       <td class="measured">0.5588</td>
       <td class="measured">0.1498</td>
     </tr>
 <tr>
       <th scope="row">LightGBM</th>
-      <td class="measured">0.8497 ± 0.0049</td>
+      <td class="measured">0.8499 ± 0.0040</td>
       <td class="measured">0.8531</td>
       <td class="measured">0.5652</td>
       <td class="measured">0.1158</td>
     </tr>
 <tr>
       <th scope="row">Random Forest</th>
-      <td class="measured">0.8416 ± 0.0036</td>
-      <td class="measured">0.8451</td>
-      <td class="measured">0.5495</td>
-      <td class="measured">0.0585</td>
+      <td class="measured">0.8444 ± 0.0039</td>
+      <td class="measured">0.8475</td>
+      <td class="measured">0.5545</td>
+      <td class="measured">0.0715</td>
     </tr>
                     </tbody>
                   </table>
@@ -166,7 +166,7 @@
               <div class="stage-copy">
                 <h3>2.0 Calibrate</h3>
                 <p>
-                  Platt scaling, isotonic regression, and conformal quantiles fit on 23,903 held-out
+                  Platt scaling, isotonic regression, and conformal quantiles fit on 11,951 held-out
                   calibration rows.
                 </p>
               </div>
@@ -174,22 +174,22 @@
         <div class="diff-cell diff-cell--minus">
           <span class="diff-sign" aria-hidden="true">−</span>
           <span class="diff-name">XGBoost weighted (raw)</span>
-          <span class="measured">0.1120 Brier</span>
+          <span class="measured">0.1116 Brier</span>
         </div>
         <div class="diff-cell diff-cell--plus">
           <span class="diff-sign" aria-hidden="true">+</span>
           <span class="diff-name">XGBoost weighted (isotonic)</span>
-          <span class="measured">0.0497 Brier</span>
+          <span class="measured">0.0501 Brier</span>
         </div>
         <div class="diff-cell">
           <span class="diff-sign" aria-hidden="true">=</span>
           <span class="diff-name">XGBoost (Unweighted) (raw retained)</span>
-          <span class="measured">0.0494 Brier</span>
+          <span class="measured">0.0495 Brier</span>
         </div>
         <div class="diff-cell">
           <span class="diff-sign" aria-hidden="true">=</span>
           <span class="diff-name">90% / 95% conformal coverage</span>
-          <span class="measured">89.93% / 95.11%</span>
+          <span class="measured">89.91% / 95.12%</span>
         </div>
       </div></div>
             </li>
@@ -206,7 +206,7 @@
                   <li class="bar-row">
       <div class="bar-meta">
         <span class="bar-feature">total_past_due</span>
-        <span class="measured">0.8284</span>
+        <span class="measured">0.8256</span>
       </div>
       <div class="bar-track" aria-hidden="true">
         <span class="bar-fill" style="--bar-w: 100%"></span>
@@ -215,16 +215,16 @@
 <li class="bar-row">
       <div class="bar-meta">
         <span class="bar-feature">RevolvingUtilizationOfUnsecuredLines</span>
-        <span class="measured">0.7200</span>
+        <span class="measured">0.6997</span>
       </div>
       <div class="bar-track" aria-hidden="true">
-        <span class="bar-fill" style="--bar-w: 87%"></span>
+        <span class="bar-fill" style="--bar-w: 85%"></span>
       </div>
     </li>
 <li class="bar-row">
       <div class="bar-meta">
         <span class="bar-feature">age</span>
-        <span class="measured">0.1814</span>
+        <span class="measured">0.1847</span>
       </div>
       <div class="bar-track" aria-hidden="true">
         <span class="bar-fill" style="--bar-w: 22%"></span>
@@ -232,20 +232,20 @@
     </li>
 <li class="bar-row">
       <div class="bar-meta">
-        <span class="bar-feature">credit_line_density</span>
-        <span class="measured">0.1199</span>
+        <span class="bar-feature">DebtRatio</span>
+        <span class="measured">0.1262</span>
       </div>
       <div class="bar-track" aria-hidden="true">
-        <span class="bar-fill" style="--bar-w: 14%"></span>
+        <span class="bar-fill" style="--bar-w: 15%"></span>
       </div>
     </li>
 <li class="bar-row">
       <div class="bar-meta">
-        <span class="bar-feature">NumberOfOpenCreditLinesAndLoans</span>
-        <span class="measured">0.1062</span>
+        <span class="bar-feature">credit_line_density</span>
+        <span class="measured">0.1196</span>
       </div>
       <div class="bar-track" aria-hidden="true">
-        <span class="bar-fill" style="--bar-w: 13%"></span>
+        <span class="bar-fill" style="--bar-w: 14%"></span>
       </div>
     </li>
                 </ul>
@@ -270,7 +270,7 @@
             <span class="ruler-seg ruler-seg--review" style="--seg-w: 5%"></span>
             <span class="ruler-seg ruler-seg--bad" style="--seg-w: 2%"></span>
           </div>
-          <p class="ruler-caption">Approved <span class="measured">93.98%</span>, default rate <span class="measured">4.28%</span>, profit <span class="measured">$794.38</span></p>
+          <p class="ruler-caption">Approved <span class="measured">93.94%</span>, default rate <span class="measured">4.23%</span>, profit <span class="measured">$794.98</span></p>
         </div>
         <div class="ruler-row">
           <div class="ruler-head">
@@ -282,7 +282,7 @@
             <span class="ruler-seg ruler-seg--review" style="--seg-w: 21%"></span>
             <span class="ruler-seg ruler-seg--bad" style="--seg-w: 10%"></span>
           </div>
-          <p class="ruler-caption">Approved <span class="measured">69.70%</span>, default rate <span class="measured">1.59%</span>, profit <span class="measured">$877.38</span></p>
+          <p class="ruler-caption">Approved <span class="measured">69.88%</span>, default rate <span class="measured">1.63%</span>, profit <span class="measured">$876.78</span></p>
         </div>
       </div></div>
             </li>
@@ -305,7 +305,7 @@
   </div>
   <div class="strip-cell">
     <dt>POST /predict p50 / p95</dt>
-    <dd class="measured">140 ms / 400 ms</dd>
+    <dd class="measured">Unavailable</dd>
   </div>
   <div class="strip-cell">
     <dt>Offline drift export</dt>
@@ -600,8 +600,8 @@
               <h3>Class weighting &amp; SMOTE</h3>
               <p>
                 Weighting (<span class="measured">spw=10</span>) inflated raw Brier to
-                <span class="measured">0.1120</span> before isotonic fix (<span class="measured">0.0497</span>); SMOTE cut CV AUC
-                <span class="measured">0.8637</span> to <span class="measured">0.8525</span>.
+                <span class="measured">0.1116</span> before isotonic fix (<span class="measured">0.0501</span>); SMOTE cut CV AUC
+                <span class="measured">0.8638</span> to <span class="measured">0.8520</span>.
               </p>
             </article>
 
@@ -609,17 +609,17 @@
               <h3>Fairlearn trade-off</h3>
               <p>
                 ThresholdOptimizer cut age DP
-                <span class="measured">0.0998</span> to <span class="measured">0.0048</span> while EO worsened
-                <span class="measured">0.1258</span> to <span class="measured">0.1808</span>.
+                <span class="measured">0.1099</span> to <span class="measured">0.0045</span> while EO worsened
+                <span class="measured">0.1573</span> to <span class="measured">0.2315</span>.
               </p>
             </article>
 
             <article class="evidence-cell">
-              <h3>Age ablation &amp; German</h3>
+              <h3>Effect of removing age</h3>
               <p>
-                Dropping age cut EO to <span class="measured">0.0748</span>
-                (<span class="measured">0.8605</span> vs <span class="measured">0.8620</span>). German Credit:
-                <span class="measured">0.7885 [0.7139, 0.8532]</span>.
+                Removing age and its derived feature reduced the equal opportunity gap to
+                <span class="measured">0.0653</span>. Test ROC-AUC fell from
+                <span class="measured">0.8619</span> to <span class="measured">0.8594</span>.
               </p>
             </article>
           </div>
@@ -644,7 +644,7 @@
             <figure class="workbench-frame">
               <img
                 src="/assets/web_assess.png"
-                alt="Assess workspace showing 10 OpenAPI-validated applicant inputs on the left and default probability, split-conformal bounds, Decision Threshold Ruler, SHAP bars, narrative, and constrained recourse on the right."
+                alt="Applicant inputs alongside the live risk estimate, prediction interval and decision thresholds."
                 loading="lazy"
                 width="1280"
                 height="2400"
@@ -702,7 +702,7 @@
         <div class="footer-note">
           <p>
             CreditWise is an academic decision-support prototype, not for real lending decisions. Commit
-            <span class="measured">5005fea</span> on
+            <span class="measured">391c5ba</span> on
             <time datetime="2026-12-16" class="measured">2026-12-16</time>.
           </p>
         </div>

@@ -104,7 +104,7 @@ export function AppShell({
         </div>}
         <main className="console-main" id="console-main" key={activeRoute} tabIndex={-1}>
           {children}
-          {activeRoute === "overview" && <footer>Simulated profiles are excluded from monitoring. For educational use only.</footer>}
+          {activeRoute === "overview" && <footer>For educational use only.</footer>}
         </main>
       </div>
     </div>

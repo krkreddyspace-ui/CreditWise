@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
-  "generated_at": "2026-12-16T13:58:22.886085+00:00",
-  "git_sha": "5005fea",
+  "generated_at": "2026-12-16T18:30:01.983932+00:00",
+  "git_sha": "391c5ba",
   "is_demo_model": false,
   "results_origin": "trained_model_artefacts",
   "results_belong_to_real_model": true,
@@ -9,33 +9,33 @@
   "blocks": {
     "champion": {
       "model_name": "XGBoost (Unweighted)",
-      "model_version": "v20261216_135636",
-      "training_date": "2026-12-16T13:56:36.472017+00:00",
-      "dataset_hash": "12e09e2a2320",
+      "model_version": "kaggle-2026",
+      "training_date": "2026-12-16T18:24:06.309850+00:00",
+      "dataset_hash": "046ee389ea5d",
       "selection_criterion": "mean_5fold_cv_roc_auc",
       "is_synthetic_demo": false,
       "n_features": 17,
       "random_seed": 42,
-      "cv_roc_auc_mean": 0.8618,
-      "cv_roc_auc_std": 0.0039,
-      "roc_auc": 0.862,
+      "cv_roc_auc_mean": 0.862,
+      "cv_roc_auc_std": 0.004,
+      "roc_auc": 0.8619,
       "roc_auc_ci": [
-        0.8532,
-        0.8704
+        0.8533,
+        0.8701
       ],
-      "gini": 0.7239,
-      "ks": 0.5786,
-      "pr_auc": 0.3943,
-      "log_loss": 0.1793,
-      "brier_score": 0.0494,
-      "recall_at_70_approved": 0.8327,
-      "recall_at_80_approved": 0.7283,
-      "recall_at_90_approved": 0.546,
+      "gini": 0.7238,
+      "ks": 0.5744,
+      "pr_auc": 0.3882,
+      "log_loss": 0.1796,
+      "brier_score": 0.0495,
+      "recall_at_70_approved": 0.8282,
+      "recall_at_80_approved": 0.7288,
+      "recall_at_90_approved": 0.544,
       "provenance": {
         "source_file": "models/model_metadata.json",
         "command": "python -m src.train",
-        "git_sha": "5005fea",
-        "generated_at": "2026-12-16T13:58:22.886085+00:00"
+        "git_sha": "391c5ba",
+        "generated_at": "2026-12-16T18:30:01.983932+00:00"
       }
     },
     "dataset": {
@@ -45,202 +45,57 @@
       "test_set_size": 29879,
       "test_size_fraction": 0.2,
       "calibration_size_fraction": 0.2,
-      "feature_summary": [
-        {
-          "Feature": "SeriousDlqin2yrs",
-          "Type": "int64",
-          "Missing": 0,
-          "Missing%": 0.0,
-          "Mean": 0.067,
-          "Median": 0.0,
-          "Std": 0.25,
-          "Min": 0.0,
-          "Max": 1.0,
-          "Skewness": 3.469,
-          "Unique": 2
-        },
-        {
-          "Feature": "RevolvingUtilizationOfUnsecuredLines",
-          "Type": "float64",
-          "Missing": 0,
-          "Missing%": 0.0,
-          "Mean": 6.048,
-          "Median": 0.154,
-          "Std": 249.755,
-          "Min": 0.0,
-          "Max": 50708.0,
-          "Skewness": 97.632,
-          "Unique": 125728
-        },
-        {
-          "Feature": "age",
-          "Type": "int64",
-          "Missing": 0,
-          "Missing%": 0.0,
-          "Mean": 52.295,
-          "Median": 52.0,
-          "Std": 14.772,
-          "Min": 0.0,
-          "Max": 109.0,
-          "Skewness": 0.189,
-          "Unique": 86
-        },
-        {
-          "Feature": "NumberOfTime30-59DaysPastDueNotWorse",
-          "Type": "int64",
-          "Missing": 0,
-          "Missing%": 0.0,
-          "Mean": 0.421,
-          "Median": 0.0,
-          "Std": 4.193,
-          "Min": 0.0,
-          "Max": 98.0,
-          "Skewness": 22.597,
-          "Unique": 16
-        },
-        {
-          "Feature": "DebtRatio",
-          "Type": "float64",
-          "Missing": 0,
-          "Missing%": 0.0,
-          "Mean": 353.005,
-          "Median": 0.367,
-          "Std": 2037.819,
-          "Min": 0.0,
-          "Max": 329664.0,
-          "Skewness": 95.158,
-          "Unique": 114194
-        },
-        {
-          "Feature": "MonthlyIncome",
-          "Type": "float64",
-          "Missing": 29731,
-          "Missing%": 19.82,
-          "Mean": 6670.221,
-          "Median": 5400.0,
-          "Std": 14384.674,
-          "Min": 0.0,
-          "Max": 3008750.0,
-          "Skewness": 114.04,
-          "Unique": 13594
-        },
-        {
-          "Feature": "NumberOfOpenCreditLinesAndLoans",
-          "Type": "int64",
-          "Missing": 0,
-          "Missing%": 0.0,
-          "Mean": 8.453,
-          "Median": 8.0,
-          "Std": 5.146,
-          "Min": 0.0,
-          "Max": 58.0,
-          "Skewness": 1.215,
-          "Unique": 58
-        },
-        {
-          "Feature": "NumberOfTimes90DaysLate",
-          "Type": "int64",
-          "Missing": 0,
-          "Missing%": 0.0,
-          "Mean": 0.266,
-          "Median": 0.0,
-          "Std": 4.169,
-          "Min": 0.0,
-          "Max": 98.0,
-          "Skewness": 23.087,
-          "Unique": 19
-        },
-        {
-          "Feature": "NumberRealEstateLoansOrLines",
-          "Type": "int64",
-          "Missing": 0,
-          "Missing%": 0.0,
-          "Mean": 1.018,
-          "Median": 1.0,
-          "Std": 1.13,
-          "Min": 0.0,
-          "Max": 54.0,
-          "Skewness": 3.482,
-          "Unique": 28
-        },
-        {
-          "Feature": "NumberOfTime60-89DaysPastDueNotWorse",
-          "Type": "int64",
-          "Missing": 0,
-          "Missing%": 0.0,
-          "Mean": 0.24,
-          "Median": 0.0,
-          "Std": 4.155,
-          "Min": 0.0,
-          "Max": 98.0,
-          "Skewness": 23.332,
-          "Unique": 13
-        },
-        {
-          "Feature": "NumberOfDependents",
-          "Type": "float64",
-          "Missing": 3924,
-          "Missing%": 2.62,
-          "Mean": 0.757,
-          "Median": 0.0,
-          "Std": 1.115,
-          "Min": 0.0,
-          "Max": 20.0,
-          "Skewness": 1.588,
-          "Unique": 13
-        }
-      ],
+      "feature_summary": null,
       "provenance": {
         "source_file": [
-          "models/model_metadata.json",
-          "reports/results/eda_summary.csv"
+          "models/model_metadata.json"
         ],
         "command": "python -m src.eda",
-        "git_sha": "5005fea",
-        "generated_at": "2026-12-16T13:58:22.886085+00:00"
+        "git_sha": "391c5ba",
+        "generated_at": "2026-12-16T18:30:01.983932+00:00"
       }
     },
     "model_comparison": {
       "rows": [
         {
           "Model": "XGBoost (Unweighted)",
-          "CV ROC-AUC": "0.8618 \u00b1 0.0039",
-          "ROC-AUC": 0.862,
-          "ROC-AUC 95% CI": "[0.8532, 0.8704]",
-          "Gini": 0.7239,
-          "KS": 0.5786,
-          "PR-AUC": 0.3943,
-          "Log Loss": 0.1793,
-          "Brier Score": 0.0494,
-          "Recall@70%Appr": 0.8327,
-          "Recall@80%Appr": 0.7283,
-          "Recall@90%Appr": 0.546,
-          "Precision": 0.5714,
-          "Recall": 0.1858,
-          "F1": 0.2804,
-          "Accuracy": 0.9361
+          "CV ROC-AUC": "0.8620 \u00b1 0.0040",
+          "ROC-AUC": 0.8619,
+          "ROC-AUC 95% CI": "[0.8533, 0.8701]",
+          "Gini": 0.7238,
+          "KS": 0.5744,
+          "PR-AUC": 0.3882,
+          "Log Loss": 0.1796,
+          "Brier Score": 0.0495,
+          "Recall@70%Appr": 0.8282,
+          "Recall@80%Appr": 0.7288,
+          "Recall@90%Appr": 0.544,
+          "Precision": 0.5663,
+          "Recall": 0.1813,
+          "F1": 0.2747,
+          "Accuracy": 0.9358
         },
         {
           "Model": "XGBoost",
-          "CV ROC-AUC": "0.8592 \u00b1 0.0040",
-          "ROC-AUC": 0.8602,
-          "ROC-AUC 95% CI": "[0.8514, 0.8685]",
-          "Gini": 0.7203,
-          "KS": 0.5751,
-          "PR-AUC": 0.3896,
-          "Log Loss": 0.3615,
-          "Brier Score": 0.112,
+          "CV ROC-AUC": "0.8598 \u00b1 0.0040",
+          "ROC-AUC": 0.8604,
+          "ROC-AUC 95% CI": "[0.8515, 0.8688]",
+          "Gini": 0.7208,
+          "KS": 0.572,
+          "PR-AUC": 0.3856,
+          "Log Loss": 0.3604,
+          "Brier Score": 0.1116,
           "Recall@70%Appr": 0.8282,
-          "Recall@80%Appr": 0.7293,
-          "Recall@90%Appr": 0.538,
-          "Precision": 0.2625,
-          "Recall": 0.6953,
-          "F1": 0.3811,
-          "Accuracy": 0.8487
+          "Recall@80%Appr": 0.7263,
+          "Recall@90%Appr": 0.5405,
+          "Precision": 0.2638,
+          "Recall": 0.6968,
+          "F1": 0.3827,
+          "Accuracy": 0.8494
         },
         {
           "Model": "Logistic Regression",
-          "CV ROC-AUC": "0.8543 \u00b1 0.0047",
+          "CV ROC-AUC": "0.8544 \u00b1 0.0047",
           "ROC-AUC": 0.8531,
           "ROC-AUC 95% CI": "[0.8445, 0.8616]",
           "Gini": 0.7061,
@@ -258,7 +113,7 @@
         },
         {
           "Model": "LightGBM",
-          "CV ROC-AUC": "0.8497 \u00b1 0.0049",
+          "CV ROC-AUC": "0.8499 \u00b1 0.0040",
           "ROC-AUC": 0.8531,
           "ROC-AUC 95% CI": "[0.8444, 0.8617]",
           "Gini": 0.7062,
@@ -276,77 +131,77 @@
         },
         {
           "Model": "Random Forest",
-          "CV ROC-AUC": "0.8416 \u00b1 0.0036",
-          "ROC-AUC": 0.8451,
-          "ROC-AUC 95% CI": "[0.8359, 0.8537]",
-          "Gini": 0.6901,
-          "KS": 0.5495,
-          "PR-AUC": 0.3385,
-          "Log Loss": 0.2074,
-          "Brier Score": 0.0585,
-          "Recall@70%Appr": 0.8037,
-          "Recall@80%Appr": 0.6938,
-          "Recall@90%Appr": 0.509,
-          "Precision": 0.4189,
-          "Recall": 0.3521,
-          "F1": 0.3826,
-          "Accuracy": 0.9239
+          "CV ROC-AUC": "0.8444 \u00b1 0.0039",
+          "ROC-AUC": 0.8475,
+          "ROC-AUC 95% CI": "[0.8386, 0.8560]",
+          "Gini": 0.6949,
+          "KS": 0.5545,
+          "PR-AUC": 0.344,
+          "Log Loss": 0.2465,
+          "Brier Score": 0.0715,
+          "Recall@70%Appr": 0.8147,
+          "Recall@80%Appr": 0.7023,
+          "Recall@90%Appr": 0.5145,
+          "Precision": 0.3599,
+          "Recall": 0.488,
+          "F1": 0.4142,
+          "Accuracy": 0.9075
         }
       ],
       "provenance": {
         "source_file": "reports/results/model_comparison.csv",
         "command": "python -m src.train",
-        "git_sha": "5005fea",
-        "generated_at": "2026-12-16T13:58:22.886085+00:00"
+        "git_sha": "391c5ba",
+        "generated_at": "2026-12-16T18:30:01.983932+00:00"
       }
     },
     "imbalance_comparison": {
       "rows": [
         {
           "strategy": "none",
-          "cv_roc_auc_mean": 0.8637,
-          "cv_roc_auc_std": 0.004
+          "cv_roc_auc_mean": 0.8638,
+          "cv_roc_auc_std": 0.0038
         },
         {
           "strategy": "class_weight",
-          "cv_roc_auc_mean": 0.8628,
-          "cv_roc_auc_std": 0.0044
+          "cv_roc_auc_mean": 0.8632,
+          "cv_roc_auc_std": 0.0041
         },
         {
           "strategy": "random_oversample",
-          "cv_roc_auc_mean": 0.8617,
-          "cv_roc_auc_std": 0.0046
+          "cv_roc_auc_mean": 0.8627,
+          "cv_roc_auc_std": 0.0052
         },
         {
           "strategy": "smote",
-          "cv_roc_auc_mean": 0.8525,
-          "cv_roc_auc_std": 0.0031
+          "cv_roc_auc_mean": 0.852,
+          "cv_roc_auc_std": 0.0032
         }
       ],
       "provenance": {
         "source_file": "reports/results/imbalance_comparison.csv",
         "command": "python -m src.train",
-        "git_sha": "5005fea",
-        "generated_at": "2026-12-16T13:58:22.886085+00:00"
+        "git_sha": "391c5ba",
+        "generated_at": "2026-12-16T18:30:01.983932+00:00"
       }
     },
     "monotonic_comparison": {
       "rows": [
         {
           "Model": "XGBoost (Unconstrained)",
-          "CV_ROC_AUC_Mean": 0.8618,
-          "CV_ROC_AUC_Std": 0.0039,
-          "Test_ROC_AUC": 0.862,
-          "KS": 0.5786,
-          "Brier_Score": 0.0494,
-          "Log_Loss": 0.1793
+          "CV_ROC_AUC_Mean": 0.862,
+          "CV_ROC_AUC_Std": 0.004,
+          "Test_ROC_AUC": 0.8619,
+          "KS": 0.5744,
+          "Brier_Score": 0.0495,
+          "Log_Loss": 0.1796
         },
         {
           "Model": "XGBoost (Monotonic)",
-          "CV_ROC_AUC_Mean": 0.8602,
-          "CV_ROC_AUC_Std": 0.0042,
+          "CV_ROC_AUC_Mean": 0.8605,
+          "CV_ROC_AUC_Std": 0.0037,
           "Test_ROC_AUC": 0.8619,
-          "KS": 0.5758,
+          "KS": 0.5755,
           "Brier_Score": 0.0496,
           "Log_Loss": 0.1798
         }
@@ -354,8 +209,8 @@
       "provenance": {
         "source_file": "reports/results/monotonic_comparison.csv",
         "command": "python -m src.scorecard",
-        "git_sha": "5005fea",
-        "generated_at": "2026-12-16T13:58:22.886085+00:00"
+        "git_sha": "391c5ba",
+        "generated_at": "2026-12-16T18:30:01.983932+00:00"
       }
     },
     "scorecard_comparison": {
@@ -386,8 +241,8 @@
       "provenance": {
         "source_file": "reports/results/scorecard_comparison.csv",
         "command": "python -m src.scorecard",
-        "git_sha": "5005fea",
-        "generated_at": "2026-12-16T13:58:22.886085+00:00"
+        "git_sha": "391c5ba",
+        "generated_at": "2026-12-16T18:30:01.983932+00:00"
       }
     },
     "iv_table": {
@@ -498,71 +353,71 @@
       "provenance": {
         "source_file": "reports/results/iv_table.csv",
         "command": "python -m src.scorecard",
-        "git_sha": "5005fea",
-        "generated_at": "2026-12-16T13:58:22.886085+00:00"
+        "git_sha": "391c5ba",
+        "generated_at": "2026-12-16T18:30:01.983932+00:00"
       }
     },
     "shap_importance": {
       "rows": [
         {
           "feature": "total_past_due",
-          "mean_abs_shap": 0.82838744
+          "mean_abs_shap": 0.8255795
         },
         {
           "feature": "RevolvingUtilizationOfUnsecuredLines",
-          "mean_abs_shap": 0.7199678
+          "mean_abs_shap": 0.69965583
         },
         {
           "feature": "age",
-          "mean_abs_shap": 0.18142878
-        },
-        {
-          "feature": "credit_line_density",
-          "mean_abs_shap": 0.11985275
-        },
-        {
-          "feature": "NumberOfOpenCreditLinesAndLoans",
-          "mean_abs_shap": 0.10623968
+          "mean_abs_shap": 0.18465719
         },
         {
           "feature": "DebtRatio",
-          "mean_abs_shap": 0.1053851
+          "mean_abs_shap": 0.12615354
+        },
+        {
+          "feature": "credit_line_density",
+          "mean_abs_shap": 0.11964865
         },
         {
           "feature": "NumberRealEstateLoansOrLines",
-          "mean_abs_shap": 0.09856094
+          "mean_abs_shap": 0.10683655
+        },
+        {
+          "feature": "NumberOfOpenCreditLinesAndLoans",
+          "mean_abs_shap": 0.09990132
         },
         {
           "feature": "NumberOfTimes90DaysLate",
-          "mean_abs_shap": 0.08989838
+          "mean_abs_shap": 0.09323161
         },
         {
           "feature": "MonthlyIncome",
-          "mean_abs_shap": 0.07908141
+          "mean_abs_shap": 0.08727899
         },
         {
           "feature": "log_debt_ratio",
-          "mean_abs_shap": 0.07229365
+          "mean_abs_shap": 0.0712195
         },
         {
           "feature": "income_per_dependent",
-          "mean_abs_shap": 0.059991945
+          "mean_abs_shap": 0.058090992
         },
         {
           "feature": "NumberOfTime30-59DaysPastDueNotWorse",
-          "mean_abs_shap": 0.037595436
+          "mean_abs_shap": 0.040206347
         },
         {
           "feature": "NumberOfTime60-89DaysPastDueNotWorse",
-          "mean_abs_shap": 0.034305118
-        },
-        {
-          "feature": "NumberOfDependents",
-          "mean_abs_shap": 0.016714038
+          "mean_abs_shap": 0.03918499
         },
         {
           "feature": "log_revolving_utilization",
-          "mean_abs_shap": 0.010926062
+          "mean_abs_shap": 0.028018296
+        },
+        {
+          "feature": "NumberOfDependents",
+          "mean_abs_shap": 0.019111712
         },
         {
           "feature": "log_monthly_income",
@@ -576,53 +431,54 @@
       "provenance": {
         "source_file": "reports/results/shap_importance.csv",
         "command": "python -m src.post_train_analysis",
-        "git_sha": "5005fea",
-        "generated_at": "2026-12-16T13:58:22.886085+00:00"
+        "git_sha": "391c5ba",
+        "generated_at": "2026-12-16T18:30:01.983932+00:00"
       }
     },
     "age_ablation": {
       "rows": [
         {
           "Variant": "With Age (17 features)",
-          "ROC_AUC": 0.862,
-          "KS": 0.5786,
-          "Brier_Score": 0.0494,
-          "DP_Diff": 0.0998,
-          "DP_Ratio": 0.1772,
-          "EO_Diff": 0.1258
+          "ROC_AUC": 0.8619,
+          "KS": 0.5744,
+          "Brier_Score": 0.0495,
+          "DP_Diff": 0.1099,
+          "DP_Ratio": 0.1566,
+          "EO_Diff": 0.1573
         },
         {
           "Variant": "Without Age (15 features)",
-          "ROC_AUC": 0.8605,
-          "KS": 0.5813,
-          "Brier_Score": 0.0497,
-          "DP_Diff": 0.0772,
-          "DP_Ratio": 0.2527,
-          "EO_Diff": 0.0748
+          "ROC_AUC": 0.8594,
+          "KS": 0.5724,
+          "Brier_Score": 0.0498,
+          "DP_Diff": 0.0739,
+          "DP_Ratio": 0.2603,
+          "EO_Diff": 0.0653
         }
       ],
       "provenance": {
         "source_file": "reports/results/age_ablation_comparison.csv",
         "command": "python -m src.post_train_analysis",
-        "git_sha": "5005fea",
-        "generated_at": "2026-12-16T13:58:22.886085+00:00"
+        "git_sha": "391c5ba",
+        "generated_at": "2026-12-16T18:30:01.983932+00:00"
       }
     },
     "calibration": {
       "summary": {
-        "best_method": "isotonic",
+        "best_method": "sigmoid",
+        "cv_brier_gain": -1.588333874241732e-05,
         "calibration_applied": false,
-        "brier_raw": 0.0494,
-        "brier_sigmoid": 0.0509,
-        "brier_isotonic": 0.0497,
-        "brier_calibrated": 0.0497,
-        "log_loss_raw": 0.1793,
-        "log_loss_sigmoid": 0.1891,
-        "log_loss_isotonic": 0.1822,
-        "log_loss_calibrated": 0.1822,
-        "improvement": -0.0002,
-        "conclusion": "Calibration did not meaningfully improve Brier score (0.0494 -> 0.0497). Raw model probabilities retained.",
-        "cal_sample_size": 23903,
+        "brier_raw": 0.0495,
+        "brier_sigmoid": 0.0495,
+        "brier_isotonic": 0.0498,
+        "brier_calibrated": 0.0495,
+        "log_loss_raw": 0.1796,
+        "log_loss_sigmoid": 0.1794,
+        "log_loss_isotonic": 0.1804,
+        "log_loss_calibrated": 0.1794,
+        "improvement": 0.0,
+        "conclusion": "Selected raw using calibration CV (candidate Brier gain -0.0000). Test Brier: raw 0.0495, sigmoid 0.0495.",
+        "cal_sample_size": 11951,
         "test_sample_size": 29879
       },
       "comparison": [
@@ -631,43 +487,43 @@
           "Selected_Method": "isotonic",
           "Brier_Raw": 0.1498,
           "Brier_Platt": 0.0512,
-          "Brier_Isotonic": 0.0504,
+          "Brier_Isotonic": 0.0505,
           "LogLoss_Raw": 0.4869,
           "LogLoss_Platt": 0.1893,
-          "LogLoss_Isotonic": 0.1849,
+          "LogLoss_Isotonic": 0.1879,
           "Calibration_Applied": true
         },
         {
           "Model": "Random Forest",
-          "Selected_Method": "isotonic",
-          "Brier_Raw": 0.0585,
-          "Brier_Platt": 0.0527,
-          "Brier_Isotonic": 0.0519,
-          "LogLoss_Raw": 0.2074,
-          "LogLoss_Platt": 0.1937,
-          "LogLoss_Isotonic": 0.1924,
+          "Selected_Method": "sigmoid",
+          "Brier_Raw": 0.0715,
+          "Brier_Platt": 0.0516,
+          "Brier_Isotonic": 0.0517,
+          "LogLoss_Raw": 0.2465,
+          "LogLoss_Platt": 0.187,
+          "LogLoss_Isotonic": 0.1906,
           "Calibration_Applied": true
         },
         {
           "Model": "XGBoost",
-          "Selected_Method": "isotonic",
-          "Brier_Raw": 0.112,
-          "Brier_Platt": 0.0499,
-          "Brier_Isotonic": 0.0497,
-          "LogLoss_Raw": 0.3615,
-          "LogLoss_Platt": 0.1808,
-          "LogLoss_Isotonic": 0.1837,
+          "Selected_Method": "sigmoid",
+          "Brier_Raw": 0.1116,
+          "Brier_Platt": 0.0496,
+          "Brier_Isotonic": 0.0501,
+          "LogLoss_Raw": 0.3604,
+          "LogLoss_Platt": 0.1802,
+          "LogLoss_Isotonic": 0.1863,
           "Calibration_Applied": true
         },
         {
           "Model": "XGBoost (Unweighted)",
-          "Selected_Method": "isotonic",
-          "Brier_Raw": 0.0494,
-          "Brier_Platt": 0.0509,
-          "Brier_Isotonic": 0.0497,
-          "LogLoss_Raw": 0.1793,
-          "LogLoss_Platt": 0.1891,
-          "LogLoss_Isotonic": 0.1822,
+          "Selected_Method": "sigmoid",
+          "Brier_Raw": 0.0495,
+          "Brier_Platt": 0.0495,
+          "Brier_Isotonic": 0.0498,
+          "LogLoss_Raw": 0.1796,
+          "LogLoss_Platt": 0.1794,
+          "LogLoss_Isotonic": 0.1804,
           "Calibration_Applied": false
         },
         {
@@ -675,10 +531,10 @@
           "Selected_Method": "sigmoid",
           "Brier_Raw": 0.1158,
           "Brier_Platt": 0.0502,
-          "Brier_Isotonic": 0.0503,
+          "Brier_Isotonic": 0.0504,
           "LogLoss_Raw": 0.3689,
           "LogLoss_Platt": 0.1832,
-          "LogLoss_Isotonic": 0.1903,
+          "LogLoss_Isotonic": 0.1895,
           "Calibration_Applied": true
         }
       ],
@@ -688,25 +544,25 @@
           "models/calibration_results.json"
         ],
         "command": "python -m src.post_train_analysis",
-        "git_sha": "5005fea",
-        "generated_at": "2026-12-16T13:58:22.886085+00:00"
+        "git_sha": "391c5ba",
+        "generated_at": "2026-12-16T18:30:01.983932+00:00"
       }
     },
     "fairness": {
       "summary": {
         "age": {
-          "demographic_parity_difference": 0.0998,
-          "demographic_parity_ratio": 0.1772,
-          "equal_opportunity_difference": 0.1258,
-          "fpr_difference": 0.0667,
-          "fnr_difference": 0.1258
+          "demographic_parity_difference": 0.1099,
+          "demographic_parity_ratio": 0.1566,
+          "equal_opportunity_difference": 0.1573,
+          "fpr_difference": 0.0742,
+          "fnr_difference": 0.1573
         },
         "dependents": {
-          "demographic_parity_difference": 0.0211,
-          "demographic_parity_ratio": 0.7106,
-          "equal_opportunity_difference": 0.0298,
-          "fpr_difference": 0.0133,
-          "fnr_difference": 0.0298
+          "demographic_parity_difference": 0.0198,
+          "demographic_parity_ratio": 0.7273,
+          "equal_opportunity_difference": 0.0149,
+          "fpr_difference": 0.0128,
+          "fnr_difference": 0.0149
         }
       },
       "age_groups": [
@@ -715,39 +571,39 @@
           "n_samples": 9531,
           "threshold": 0.3,
           "default_rate": 0.0325,
-          "recall (TPR)": 0.3129,
-          "tpr_95_ci": "[0.2635, 0.3622]",
-          "FNR": 0.6871,
-          "FPR": 0.0117,
-          "selection_rate": 0.0215,
-          "sel_rate_95_ci": "[0.0189, 0.0252]",
-          "roc_auc": 0.853
+          "recall (TPR)": 0.3097,
+          "tpr_95_ci": "[0.2577, 0.3599]",
+          "FNR": 0.6903,
+          "FPR": 0.0106,
+          "selection_rate": 0.0204,
+          "sel_rate_95_ci": "[0.0180, 0.0239]",
+          "roc_auc": 0.8538
         },
         {
           "Age Group": "30-60",
           "n_samples": 18567,
           "threshold": 0.3,
           "default_rate": 0.0797,
-          "recall (TPR)": 0.4115,
-          "tpr_95_ci": "[0.3851, 0.4366]",
-          "FNR": 0.5885,
-          "FPR": 0.0449,
-          "selection_rate": 0.0742,
-          "sel_rate_95_ci": "[0.0702, 0.0779]",
-          "roc_auc": 0.8495
+          "recall (TPR)": 0.4189,
+          "tpr_95_ci": "[0.3939, 0.4437]",
+          "FNR": 0.5811,
+          "FPR": 0.0448,
+          "selection_rate": 0.0746,
+          "sel_rate_95_ci": "[0.0708, 0.0786]",
+          "roc_auc": 0.8493
         },
         {
           "Age Group": "Under 30",
           "n_samples": 1781,
           "threshold": 0.3,
           "default_rate": 0.119,
-          "recall (TPR)": 0.4387,
-          "tpr_95_ci": "[0.3696, 0.5001]",
-          "FNR": 0.5613,
-          "FPR": 0.0784,
-          "selection_rate": 0.1213,
-          "sel_rate_95_ci": "[0.1055, 0.1387]",
-          "roc_auc": 0.839
+          "recall (TPR)": 0.467,
+          "tpr_95_ci": "[0.4017, 0.5317]",
+          "FNR": 0.533,
+          "FPR": 0.0848,
+          "selection_rate": 0.1303,
+          "sel_rate_95_ci": "[0.1156, 0.1460]",
+          "roc_auc": 0.8378
         }
       ],
       "dependents_groups": [
@@ -756,13 +612,13 @@
           "n_samples": 17986,
           "threshold": 0.3,
           "default_rate": 0.0596,
-          "recall (TPR)": 0.3853,
-          "tpr_95_ci": "[0.3583, 0.4159]",
-          "FNR": 0.6147,
-          "FPR": 0.0306,
-          "selection_rate": 0.0518,
-          "sel_rate_95_ci": "[0.0488, 0.0550]",
-          "roc_auc": 0.8718
+          "recall (TPR)": 0.4002,
+          "tpr_95_ci": "[0.3725, 0.4290]",
+          "FNR": 0.5998,
+          "FPR": 0.0307,
+          "selection_rate": 0.0528,
+          "sel_rate_95_ci": "[0.0495, 0.0559]",
+          "roc_auc": 0.8719
         },
         {
           "Dependents Group": "Has Dependents",
@@ -770,12 +626,12 @@
           "threshold": 0.3,
           "default_rate": 0.0782,
           "recall (TPR)": 0.4151,
-          "tpr_95_ci": "[0.3859, 0.4450]",
+          "tpr_95_ci": "[0.3810, 0.4427]",
           "FNR": 0.5849,
-          "FPR": 0.0439,
-          "selection_rate": 0.0729,
-          "sel_rate_95_ci": "[0.0686, 0.0774]",
-          "roc_auc": 0.8446
+          "FPR": 0.0435,
+          "selection_rate": 0.0726,
+          "sel_rate_95_ci": "[0.0681, 0.0773]",
+          "roc_auc": 0.8444
         }
       ],
       "mitigation_before_after": [
@@ -785,16 +641,16 @@
           "n_samples": 9531,
           "threshold": 0.3,
           "default_rate": 0.0325,
-          "recall (TPR)": 0.3129,
-          "tpr_95_ci": "[0.2648, 0.3656]",
-          "FNR": 0.6871,
-          "FPR": 0.0117,
-          "selection_rate": 0.0215,
-          "sel_rate_95_ci": "[0.0193, 0.0258]",
-          "roc_auc": 0.853,
-          "DP_Diff": 0.0998,
-          "DP_Ratio": 0.1772,
-          "EO_Diff": 0.1258
+          "recall (TPR)": 0.3097,
+          "tpr_95_ci": "[0.2552, 0.3630]",
+          "FNR": 0.6903,
+          "FPR": 0.0106,
+          "selection_rate": 0.0204,
+          "sel_rate_95_ci": "[0.0182, 0.0241]",
+          "roc_auc": 0.8538,
+          "DP_Diff": 0.1099,
+          "DP_Ratio": 0.1566,
+          "EO_Diff": 0.1573
         },
         {
           "Stage": "Before Mitigation",
@@ -802,16 +658,16 @@
           "n_samples": 18567,
           "threshold": 0.3,
           "default_rate": 0.0797,
-          "recall (TPR)": 0.4115,
-          "tpr_95_ci": "[0.3912, 0.4273]",
-          "FNR": 0.5885,
-          "FPR": 0.0449,
-          "selection_rate": 0.0742,
-          "sel_rate_95_ci": "[0.0715, 0.0778]",
-          "roc_auc": 0.8495,
-          "DP_Diff": 0.0998,
-          "DP_Ratio": 0.1772,
-          "EO_Diff": 0.1258
+          "recall (TPR)": 0.4189,
+          "tpr_95_ci": "[0.4022, 0.4366]",
+          "FNR": 0.5811,
+          "FPR": 0.0448,
+          "selection_rate": 0.0746,
+          "sel_rate_95_ci": "[0.0718, 0.0782]",
+          "roc_auc": 0.8493,
+          "DP_Diff": 0.1099,
+          "DP_Ratio": 0.1566,
+          "EO_Diff": 0.1573
         },
         {
           "Stage": "Before Mitigation",
@@ -819,16 +675,16 @@
           "n_samples": 1781,
           "threshold": 0.3,
           "default_rate": 0.119,
-          "recall (TPR)": 0.4387,
-          "tpr_95_ci": "[0.3792, 0.5018]",
-          "FNR": 0.5613,
-          "FPR": 0.0784,
-          "selection_rate": 0.1213,
-          "sel_rate_95_ci": "[0.1085, 0.1351]",
-          "roc_auc": 0.839,
-          "DP_Diff": 0.0998,
-          "DP_Ratio": 0.1772,
-          "EO_Diff": 0.1258
+          "recall (TPR)": 0.467,
+          "tpr_95_ci": "[0.4112, 0.5329]",
+          "FNR": 0.533,
+          "FPR": 0.0848,
+          "selection_rate": 0.1303,
+          "sel_rate_95_ci": "[0.1170, 0.1441]",
+          "roc_auc": 0.8378,
+          "DP_Diff": 0.1099,
+          "DP_Ratio": 0.1566,
+          "EO_Diff": 0.1573
         },
         {
           "Stage": "After ThresholdOptimizer",
@@ -836,16 +692,16 @@
           "n_samples": 9531,
           "threshold": 0.3,
           "default_rate": 0.0325,
-          "recall (TPR)": 0.2516,
-          "tpr_95_ci": "[0.2021, 0.2961]",
-          "FNR": 0.7484,
-          "FPR": 0.0087,
-          "selection_rate": 0.0166,
-          "sel_rate_95_ci": "[0.0143, 0.0205]",
-          "roc_auc": 0.853,
-          "DP_Diff": 0.0048,
-          "DP_Ratio": 0.7108,
-          "EO_Diff": 0.1808
+          "recall (TPR)": 0.3258,
+          "tpr_95_ci": "[0.2715, 0.3799]",
+          "FNR": 0.6742,
+          "FPR": 0.0111,
+          "selection_rate": 0.0213,
+          "sel_rate_95_ci": "[0.0187, 0.0258]",
+          "roc_auc": 0.8538,
+          "DP_Diff": 0.0045,
+          "DP_Ratio": 0.7887,
+          "EO_Diff": 0.2315
         },
         {
           "Stage": "After ThresholdOptimizer",
@@ -853,16 +709,16 @@
           "n_samples": 18567,
           "threshold": 0.3,
           "default_rate": 0.0797,
-          "recall (TPR)": 0.1277,
-          "tpr_95_ci": "[0.1096, 0.1399]",
-          "FNR": 0.8723,
-          "FPR": 0.0066,
-          "selection_rate": 0.0162,
-          "sel_rate_95_ci": "[0.0141, 0.0178]",
-          "roc_auc": 0.8495,
-          "DP_Diff": 0.0048,
-          "DP_Ratio": 0.7108,
-          "EO_Diff": 0.1808
+          "recall (TPR)": 0.1514,
+          "tpr_95_ci": "[0.1349, 0.1649]",
+          "FNR": 0.8486,
+          "FPR": 0.0087,
+          "selection_rate": 0.0201,
+          "sel_rate_95_ci": "[0.0178, 0.0218]",
+          "roc_auc": 0.8493,
+          "DP_Diff": 0.0045,
+          "DP_Ratio": 0.7887,
+          "EO_Diff": 0.2315
         },
         {
           "Stage": "After ThresholdOptimizer",
@@ -870,16 +726,16 @@
           "n_samples": 1781,
           "threshold": 0.3,
           "default_rate": 0.119,
-          "recall (TPR)": 0.0708,
-          "tpr_95_ci": "[0.0377, 0.0959]",
-          "FNR": 0.9292,
-          "FPR": 0.0038,
-          "selection_rate": 0.0118,
-          "sel_rate_95_ci": "[0.0067, 0.0167]",
-          "roc_auc": 0.839,
-          "DP_Diff": 0.0048,
-          "DP_Ratio": 0.7108,
-          "EO_Diff": 0.1808
+          "recall (TPR)": 0.0943,
+          "tpr_95_ci": "[0.0536, 0.1336]",
+          "FNR": 0.9057,
+          "FPR": 0.0064,
+          "selection_rate": 0.0168,
+          "sel_rate_95_ci": "[0.0114, 0.0230]",
+          "roc_auc": 0.8378,
+          "DP_Diff": 0.0045,
+          "DP_Ratio": 0.7887,
+          "EO_Diff": 0.2315
         }
       ],
       "provenance": {
@@ -890,36 +746,36 @@
           "reports/results/fairness_mitigation_comparison.csv"
         ],
         "command": "python -m src.post_train_analysis",
-        "git_sha": "5005fea",
-        "generated_at": "2026-12-16T13:58:22.886085+00:00"
+        "git_sha": "391c5ba",
+        "generated_at": "2026-12-16T18:30:01.983932+00:00"
       }
     },
     "conformal": {
       "quantiles": {
-        "90": 0.2866,
-        "95": 0.6227
+        "90": 0.285810261964798,
+        "95": 0.6263637244701385
       },
       "coverage": {
         "90": {
           "target_confidence": 0.9,
-          "quantile": 0.2866,
-          "empirical_coverage": 0.8993,
-          "avg_interval_width": 0.3436
+          "quantile": 0.2858,
+          "empirical_coverage": 0.8991,
+          "avg_interval_width": 0.3427
         },
         "95": {
           "target_confidence": 0.95,
-          "quantile": 0.6227,
-          "empirical_coverage": 0.9511,
-          "avg_interval_width": 0.6838
+          "quantile": 0.6264,
+          "empirical_coverage": 0.9512,
+          "avg_interval_width": 0.6873
         }
       },
-      "cal_sample_size": 23903,
+      "cal_sample_size": 11952,
       "test_sample_size": 29879,
       "provenance": {
         "source_file": "models/conformal_quantiles.json",
         "command": "python -m src.post_train_analysis",
-        "git_sha": "5005fea",
-        "generated_at": "2026-12-16T13:58:22.886085+00:00"
+        "git_sha": "391c5ba",
+        "generated_at": "2026-12-16T18:30:01.983932+00:00"
       }
     },
     "cost_thresholds": {
@@ -928,23 +784,23 @@
           "Policy": "Baseline (0.30 / 0.60)",
           "t_approve": 0.3,
           "t_decline": 0.6,
-          "expected_profit_per_applicant": 794.38,
-          "total_profit": 23735250.0,
-          "approve_rate": 0.9398,
-          "review_rate": 0.0494,
-          "decline_rate": 0.0107,
-          "approved_default_rate": 0.0428
+          "expected_profit_per_applicant": 794.98,
+          "total_profit": 23753250.0,
+          "approve_rate": 0.9394,
+          "review_rate": 0.0492,
+          "decline_rate": 0.0115,
+          "approved_default_rate": 0.0423
         },
         {
           "Policy": "Cost-Optimized (Calibrated)",
           "t_approve": 0.05,
           "t_decline": 0.2,
-          "expected_profit_per_applicant": 877.38,
-          "total_profit": 26215350.0,
-          "approve_rate": 0.697,
-          "review_rate": 0.2069,
-          "decline_rate": 0.0961,
-          "approved_default_rate": 0.0159
+          "expected_profit_per_applicant": 876.78,
+          "total_profit": 26197350.0,
+          "approve_rate": 0.6988,
+          "review_rate": 0.2056,
+          "decline_rate": 0.0957,
+          "approved_default_rate": 0.0163
         }
       ],
       "assumptions": {
@@ -957,202 +813,34 @@
       "provenance": {
         "source_file": "reports/results/decision_threshold_comparison.csv",
         "command": "python -m src.post_train_analysis",
-        "git_sha": "5005fea",
-        "generated_at": "2026-12-16T13:58:22.886085+00:00"
-      }
-    },
-    "load_test": {
-      "configuration": {
-        "Script": "locust/locustfile.py",
-        "Virtual Users": "20 concurrent users (`-u 20`)",
-        "Spawn Rate": "5 users/sec (`-r 5`)",
-        "Duration": "15 seconds (`-t 15s`)",
-        "Traffic Mix": "80% `POST /predict`, 20% `GET /health"
-      },
-      "endpoints": [
-        {
-          "endpoint": "POST /predict",
-          "requests": 444,
-          "failures": "0 (0.00%)",
-          "throughput_rps": 32.69,
-          "avg_ms": 160.0,
-          "p50_ms": 140.0,
-          "p95_ms": 400.0,
-          "max_ms": 561.0
-        },
-        {
-          "endpoint": "GET /health",
-          "requests": 119,
-          "failures": "0 (0.00%)",
-          "throughput_rps": 8.76,
-          "avg_ms": 23.0,
-          "p50_ms": 9.0,
-          "p95_ms": 73.0,
-          "max_ms": 381.0
-        },
-        {
-          "endpoint": "Aggregated",
-          "requests": 563,
-          "failures": "0 (0.00%)",
-          "throughput_rps": 41.45,
-          "avg_ms": 131.0,
-          "p50_ms": 110.0,
-          "p95_ms": 380.0,
-          "max_ms": 561.0
-        }
-      ],
-      "rate_limit_note": "Under the default per-IP rate limit of 120 requests/minute, Locust sent 305 requests in 15s (26.62 req/s); the middleware allowed requests up to the quota and returned `HTTP 429 Too Many Requests` on 185 excess requests (`46` on `/health`, `139` on `/predict`), confirming per-IP rate limiting under burst traffic.",
-      "provenance": {
-        "source_file": "reports/results/load_test.md",
-        "command": "locust -f locust/locustfile.py --headless -u 20 -r 5 -t 15s --host http://127.0.0.1:8000",
-        "git_sha": "5005fea",
-        "generated_at": "2026-12-16T13:58:22.886085+00:00"
-      }
-    },
-    "german_credit": {
-      "comparison": [
-        {
-          "Model": "LightGBM",
-          "CV ROC-AUC": "0.7665 \u00b1 0.0282",
-          "ROC-AUC": 0.7886,
-          "ROC-AUC 95% CI": "[0.7196, 0.8568]",
-          "Gini": 0.5771,
-          "KS": 0.519,
-          "PR-AUC": 0.6349,
-          "Log Loss": 0.7101,
-          "Brier Score": 0.1845,
-          "Recall@70%Appr": 0.5667,
-          "Recall@80%Appr": 0.4833,
-          "Recall@90%Appr": 0.25,
-          "Precision": 0.5517,
-          "Recall": 0.5333,
-          "F1": 0.5424,
-          "Accuracy": 0.73
-        },
-        {
-          "Model": "Logistic Regression",
-          "CV ROC-AUC": "0.7942 \u00b1 0.0250",
-          "ROC-AUC": 0.7885,
-          "ROC-AUC 95% CI": "[0.7139, 0.8532]",
-          "Gini": 0.5769,
-          "KS": 0.5,
-          "PR-AUC": 0.632,
-          "Log Loss": 0.584,
-          "Brier Score": 0.194,
-          "Recall@70%Appr": 0.5833,
-          "Recall@80%Appr": 0.4333,
-          "Recall@90%Appr": 0.25,
-          "Precision": 0.5106,
-          "Recall": 0.8,
-          "F1": 0.6234,
-          "Accuracy": 0.71
-        },
-        {
-          "Model": "XGBoost (Unweighted)",
-          "CV ROC-AUC": "0.7730 \u00b1 0.0296",
-          "ROC-AUC": 0.7863,
-          "ROC-AUC 95% CI": "[0.7145, 0.8530]",
-          "Gini": 0.5726,
-          "KS": 0.4524,
-          "PR-AUC": 0.6336,
-          "Log Loss": 0.5597,
-          "Brier Score": 0.1714,
-          "Recall@70%Appr": 0.6167,
-          "Recall@80%Appr": 0.4833,
-          "Recall@90%Appr": 0.2833,
-          "Precision": 0.6226,
-          "Recall": 0.55,
-          "F1": 0.5841,
-          "Accuracy": 0.765
-        },
-        {
-          "Model": "Random Forest",
-          "CV ROC-AUC": "0.7935 \u00b1 0.0303",
-          "ROC-AUC": 0.7858,
-          "ROC-AUC 95% CI": "[0.7144, 0.8526]",
-          "Gini": 0.5715,
-          "KS": 0.4762,
-          "PR-AUC": 0.6138,
-          "Log Loss": 0.499,
-          "Brier Score": 0.1647,
-          "Recall@70%Appr": 0.6333,
-          "Recall@80%Appr": 0.45,
-          "Recall@90%Appr": 0.2333,
-          "Precision": 0.6857,
-          "Recall": 0.4,
-          "F1": 0.5053,
-          "Accuracy": 0.765
-        },
-        {
-          "Model": "XGBoost",
-          "CV ROC-AUC": "0.7701 \u00b1 0.0314",
-          "ROC-AUC": 0.7739,
-          "ROC-AUC 95% CI": "[0.6984, 0.8433]",
-          "Gini": 0.5479,
-          "KS": 0.4738,
-          "PR-AUC": 0.5751,
-          "Log Loss": 0.6982,
-          "Brier Score": 0.204,
-          "Recall@70%Appr": 0.5833,
-          "Recall@80%Appr": 0.4667,
-          "Recall@90%Appr": 0.2,
-          "Precision": 0.525,
-          "Recall": 0.7,
-          "F1": 0.6,
-          "Accuracy": 0.72
-        }
-      ],
-      "calibration": [
-        {
-          "best_method": "isotonic",
-          "calibration_applied": true,
-          "brier_raw": 0.194,
-          "brier_sigmoid": 0.1674,
-          "brier_isotonic": 0.1745,
-          "brier_calibrated": 0.1745,
-          "log_loss_raw": 0.584,
-          "log_loss_sigmoid": 0.5102,
-          "log_loss_isotonic": 0.6971,
-          "log_loss_calibrated": 0.6971,
-          "improvement": 0.0195,
-          "conclusion": "Isotonic calibration improved Brier score by 0.0195 (0.1940 -> 0.1745) and Log Loss (0.5840 -> 0.6971). Using isotonic calibrated model."
-        }
-      ],
-      "fairness": [
-        {
-          "attribute": "age",
-          "demographic_parity_difference": 0.3308,
-          "demographic_parity_ratio": 0.5852,
-          "equal_opportunity_difference": 0.1667,
-          "fpr_difference": 0.3265,
-          "fnr_difference": 0.1667
-        },
-        {
-          "attribute": "personal_status_sex",
-          "demographic_parity_difference": 0.0738,
-          "demographic_parity_ratio": 0.8977,
-          "equal_opportunity_difference": 0.1,
-          "fpr_difference": 0.0441,
-          "fnr_difference": 0.1
-        }
-      ],
-      "provenance": {
-        "source_file": [
-          "reports/results/german_credit_comparison.csv",
-          "reports/results/german_credit_calibration.csv",
-          "reports/results/german_credit_fairness.csv"
-        ],
-        "command": "python -m src.train --dataset german_credit",
-        "git_sha": "5005fea",
-        "generated_at": "2026-12-16T13:58:22.886085+00:00"
+        "git_sha": "391c5ba",
+        "generated_at": "2026-12-16T18:30:01.983932+00:00"
       }
     }
   },
   "missing": [
     {
+      "key": "dataset.feature_summary",
+      "source_file": "reports/results/eda_summary.csv",
+      "command": "python -m src.eda",
+      "reason": "Source artefact file not found on disk."
+    },
+    {
       "key": "drift_simulation",
       "source_file": "reports/results/drift_simulation.json",
       "command": "python -m src.monitoring --simulate-drift",
+      "reason": "Source artefact file not found on disk."
+    },
+    {
+      "key": "load_test",
+      "source_file": "reports/results/load_test.md",
+      "command": "locust -f locust/locustfile.py --headless",
+      "reason": "Source artefact file not found on disk."
+    },
+    {
+      "key": "german_credit",
+      "source_file": "reports/results/german_credit_comparison.csv",
+      "command": "python -m src.train --dataset german_credit",
       "reason": "Source artefact file not found on disk."
     }
   ]
