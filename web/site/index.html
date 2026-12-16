@@ -1,0 +1,723 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CreditWise — Audited Credit Delinquency Risk Assessment</title>
+    <meta
+      name="description"
+      content="Explainable credit-default risk framework achieving 0.8620 isolated test ROC-AUC across 29,879 records with SHAP attribution, conformal bounds, and fairness auditing."
+    />
+    <link rel="canonical" href="https://creditwise-api.onrender.com/" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="CreditWise — Audited Credit Delinquency Risk Assessment" />
+    <meta
+      property="og:description"
+      content="Isolated test ROC-AUC 0.8620 [0.8532, 0.8704] across 29,879 records with SHAP explanations, split-conformal coverage, constrained recourse, and fairness audit."
+    />
+    <meta property="og:image" content="https://creditwise-api.onrender.com/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;500&family=Host+Grotesk:wght@400;500&display=swap"
+      rel="stylesheet"
+      media="print"
+      data-async-fonts="true"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;500&family=Host+Grotesk:wght@400;500&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+    <link rel="stylesheet" href="/shared/tokens.css" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/shared/async-fonts.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="wordmark" href="/" aria-label="CreditWise home">CreditWise</a>
+        <nav class="site-nav" aria-label="Primary navigation">
+          <a href="#how-it-works">Pipeline</a>
+          <a href="#architecture">Architecture</a>
+          <a href="#honest-evidence">Evidence</a>
+          <a class="btn" href="/app">Assess an applicant</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main-content">
+      <section class="hero-band" aria-labelledby="hero-heading">
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <h1 id="hero-heading">Calibrated default risk built for audit.</h1>
+            <p class="lead">
+              Unweighted XGBoost selected on 5-fold CV across 95,609 training records, paired with SHAP
+              explanations, conformal bounds, and recourse.
+            </p>
+            <div class="hero-actions">
+              <a class="btn btn--primary" href="/app">Assess an applicant</a>
+              <a class="btn btn--secondary" href="#honest-evidence">Read the evidence</a>
+            </div>
+          </div>
+
+          <aside class="hero-stat-panel" aria-label="Champion isolated test result">
+            <div class="hero-reading" data-count-target="0.8620">0.8620</div>
+            <p class="hero-stat-unit">
+              Isolated test ROC-AUC <span class="measured">[0.8532, 0.8704]</span> on
+              <span class="measured">29,879</span> held-out borrowers
+            </p>
+            <dl class="hero-facts">
+              <div>
+                <dt>Champion</dt>
+                <dd class="fact-name">XGBoost (Unweighted)</dd>
+              </div>
+              <div>
+                <dt>5-fold CV</dt>
+                <dd class="measured">0.8618 ± 0.0039</dd>
+              </div>
+              <div>
+                <dt>KS / Brier</dt>
+                <dd class="measured">0.5786 / 0.0494</dd>
+              </div>
+            </dl>
+          </aside>
+        </div>
+      </section>
+
+      <section id="how-it-works" class="section-band" aria-labelledby="workflow-heading">
+        <div class="container">
+          <div class="section-head">
+            <h2 id="workflow-heading">Five stages keep evaluation isolated from calibration.</h2>
+            <p class="lead">
+              Split 64% train, 16% calibration, and 20% test across 149,391 records.
+            </p>
+          </div>
+
+          <ol class="workflow-list">
+            <li class="workflow-stage">
+              <div class="stage-copy">
+                <h3>1.0 Train and select</h3>
+                <p>
+                  Model choice uses 5-fold stratified CV on 95,609 training rows before one test evaluation.
+                </p>
+              </div>
+              <div class="stage-object">
+                <div class="table-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Model</th>
+                        <th scope="col">CV ROC-AUC</th>
+                        <th scope="col">Test AUC</th>
+                        <th scope="col">KS</th>
+                        <th scope="col">Brier</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr class="is-champion">
+      <th scope="row">XGBoost (Unweighted)</th>
+      <td class="measured">0.8618 ± 0.0039</td>
+      <td class="measured">0.8620</td>
+      <td class="measured">0.5786</td>
+      <td class="measured">0.0494</td>
+    </tr>
+<tr>
+      <th scope="row">XGBoost</th>
+      <td class="measured">0.8592 ± 0.0040</td>
+      <td class="measured">0.8602</td>
+      <td class="measured">0.5751</td>
+      <td class="measured">0.1120</td>
+    </tr>
+<tr>
+      <th scope="row">Logistic Regression</th>
+      <td class="measured">0.8543 ± 0.0047</td>
+      <td class="measured">0.8531</td>
+      <td class="measured">0.5588</td>
+      <td class="measured">0.1498</td>
+    </tr>
+<tr>
+      <th scope="row">LightGBM</th>
+      <td class="measured">0.8497 ± 0.0049</td>
+      <td class="measured">0.8531</td>
+      <td class="measured">0.5652</td>
+      <td class="measured">0.1158</td>
+    </tr>
+<tr>
+      <th scope="row">Random Forest</th>
+      <td class="measured">0.8416 ± 0.0036</td>
+      <td class="measured">0.8451</td>
+      <td class="measured">0.5495</td>
+      <td class="measured">0.0585</td>
+    </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </li>
+
+            <li class="workflow-stage">
+              <div class="stage-copy">
+                <h3>2.0 Calibrate</h3>
+                <p>
+                  Platt scaling, isotonic regression, and conformal quantiles fit on 23,903 held-out
+                  calibration rows.
+                </p>
+              </div>
+              <div class="stage-object"><div class="diff-grid">
+        <div class="diff-cell diff-cell--minus">
+          <span class="diff-sign" aria-hidden="true">−</span>
+          <span class="diff-name">XGBoost weighted (raw)</span>
+          <span class="measured">0.1120 Brier</span>
+        </div>
+        <div class="diff-cell diff-cell--plus">
+          <span class="diff-sign" aria-hidden="true">+</span>
+          <span class="diff-name">XGBoost weighted (isotonic)</span>
+          <span class="measured">0.0497 Brier</span>
+        </div>
+        <div class="diff-cell">
+          <span class="diff-sign" aria-hidden="true">=</span>
+          <span class="diff-name">XGBoost (Unweighted) (raw retained)</span>
+          <span class="measured">0.0494 Brier</span>
+        </div>
+        <div class="diff-cell">
+          <span class="diff-sign" aria-hidden="true">=</span>
+          <span class="diff-name">90% / 95% conformal coverage</span>
+          <span class="measured">89.93% / 95.11%</span>
+        </div>
+      </div></div>
+            </li>
+
+            <li class="workflow-stage">
+              <div class="stage-copy">
+                <h3>3.0 Explain</h3>
+                <p>
+                  TreeExplainer logs exact contributions across 17 features; recourse holds age and dependents fixed.
+                </p>
+              </div>
+              <div class="stage-object">
+                <ul class="bar-list" aria-label="Top five features by mean absolute SHAP magnitude">
+                  <li class="bar-row">
+      <div class="bar-meta">
+        <span class="bar-feature">total_past_due</span>
+        <span class="measured">0.8284</span>
+      </div>
+      <div class="bar-track" aria-hidden="true">
+        <span class="bar-fill" style="--bar-w: 100%"></span>
+      </div>
+    </li>
+<li class="bar-row">
+      <div class="bar-meta">
+        <span class="bar-feature">RevolvingUtilizationOfUnsecuredLines</span>
+        <span class="measured">0.7200</span>
+      </div>
+      <div class="bar-track" aria-hidden="true">
+        <span class="bar-fill" style="--bar-w: 87%"></span>
+      </div>
+    </li>
+<li class="bar-row">
+      <div class="bar-meta">
+        <span class="bar-feature">age</span>
+        <span class="measured">0.1814</span>
+      </div>
+      <div class="bar-track" aria-hidden="true">
+        <span class="bar-fill" style="--bar-w: 22%"></span>
+      </div>
+    </li>
+<li class="bar-row">
+      <div class="bar-meta">
+        <span class="bar-feature">credit_line_density</span>
+        <span class="measured">0.1199</span>
+      </div>
+      <div class="bar-track" aria-hidden="true">
+        <span class="bar-fill" style="--bar-w: 14%"></span>
+      </div>
+    </li>
+<li class="bar-row">
+      <div class="bar-meta">
+        <span class="bar-feature">NumberOfOpenCreditLinesAndLoans</span>
+        <span class="measured">0.1062</span>
+      </div>
+      <div class="bar-track" aria-hidden="true">
+        <span class="bar-fill" style="--bar-w: 13%"></span>
+      </div>
+    </li>
+                </ul>
+              </div>
+            </li>
+
+            <li class="workflow-stage">
+              <div class="stage-copy">
+                <h3>4.0 Decide</h3>
+                <p>
+                  API inference uses 0.30 and 0.60 risk cutoffs beside a calibration-fitted cost policy.
+                </p>
+              </div>
+              <div class="stage-object"><div class="ruler-block">
+        <div class="ruler-row">
+          <div class="ruler-head">
+            <span>Active API thresholds (/predict)</span>
+            <span class="measured">Approve &lt; 0.30, Decline &ge; 0.60</span>
+          </div>
+          <div class="ruler-track" aria-hidden="true">
+            <span class="ruler-seg ruler-seg--ok" style="--seg-w: 94%"></span>
+            <span class="ruler-seg ruler-seg--review" style="--seg-w: 5%"></span>
+            <span class="ruler-seg ruler-seg--bad" style="--seg-w: 2%"></span>
+          </div>
+          <p class="ruler-caption">Approved <span class="measured">93.98%</span>, default rate <span class="measured">4.28%</span>, profit <span class="measured">$794.38</span></p>
+        </div>
+        <div class="ruler-row">
+          <div class="ruler-head">
+            <span>Cost-optimized (calibration split)</span>
+            <span class="measured">Approve &lt; 0.05, Decline &ge; 0.20</span>
+          </div>
+          <div class="ruler-track" aria-hidden="true">
+            <span class="ruler-seg ruler-seg--ok" style="--seg-w: 70%"></span>
+            <span class="ruler-seg ruler-seg--review" style="--seg-w: 21%"></span>
+            <span class="ruler-seg ruler-seg--bad" style="--seg-w: 10%"></span>
+          </div>
+          <p class="ruler-caption">Approved <span class="measured">69.70%</span>, default rate <span class="measured">1.59%</span>, profit <span class="measured">$877.38</span></p>
+        </div>
+      </div></div>
+            </li>
+
+            <li class="workflow-stage">
+              <div class="stage-copy">
+                <h3>5.0 Monitor</h3>
+                <p>
+                  Predictions log to SQLite for live PSI checks against the training reference.
+                </p>
+              </div>
+              <div class="stage-object"><dl class="strip-grid">
+  <div class="strip-cell">
+    <dt>PSI warning threshold</dt>
+    <dd class="measured">&ge; 0.10</dd>
+  </div>
+  <div class="strip-cell">
+    <dt>PSI alert threshold</dt>
+    <dd class="measured">&ge; 0.25</dd>
+  </div>
+  <div class="strip-cell">
+    <dt>POST /predict p50 / p95</dt>
+    <dd class="measured">140 ms / 400 ms</dd>
+  </div>
+  <div class="strip-cell">
+    <dt>Offline drift export</dt>
+    <dd class="fact-name">Not saved to disk</dd>
+  </div>
+</dl></div>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section id="architecture" class="section-band section-band--deep" aria-labelledby="arch-heading">
+        <div class="container">
+          <div class="section-head">
+            <h2 id="arch-heading">Training artifacts feed two interfaces through one API.</h2>
+            <p class="lead">
+              Same-origin serving binds static evidence, interactive scoring, and drift logs.
+            </p>
+          </div>
+
+          <div class="diagram-scroll">
+            <svg
+              class="arch-svg"
+              viewBox="0 0 960 408"
+              role="img"
+              aria-labelledby="cw-arch-title cw-arch-desc"
+            >
+              <title id="cw-arch-title">CreditWise End-to-End Pipeline and Serving Architecture</title>
+              <desc id="cw-arch-desc">
+                System architecture connecting raw dataset preprocessing, CV training and model registry,
+                offline benchmark export, the central FastAPI runtime, the static showcase site, the interactive
+                React console, the Streamlit analyst console, and SQLite PSI monitoring.
+              </desc>
+              <defs>
+                <marker id="cw-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                  <polygon points="0 0, 8 3, 0 6" fill="var(--color-muted)" />
+                </marker>
+                <marker id="cw-arrow-cool" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                  <polygon points="0 0, 8 3, 0 6" fill="var(--color-cool)" />
+                </marker>
+                <marker id="cw-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                  <polygon points="0 0, 8 3, 0 6" fill="var(--color-accent)" />
+                </marker>
+              </defs>
+
+              <rect x="0" y="0" width="960" height="408" fill="var(--color-paper-3)" />
+
+              <!-- Zones (drawn before connectors and boxes) -->
+              <rect
+                x="20"
+                y="24"
+                width="364"
+                height="304"
+                rx="10"
+                fill="var(--color-paper)"
+                stroke="var(--color-rule)"
+                stroke-width="1"
+              />
+              <rect x="36" y="30" width="132" height="18" rx="2" fill="var(--color-paper-3)" />
+              <text x="44" y="43" fill="var(--color-muted)" font-size="12" class="svg-label">
+                Offline pipeline
+              </text>
+
+              <rect
+                x="420"
+                y="24"
+                width="520"
+                height="304"
+                rx="10"
+                fill="var(--color-paper)"
+                stroke="var(--color-rule)"
+                stroke-width="1"
+              />
+              <rect x="436" y="30" width="152" height="18" rx="2" fill="var(--color-paper-3)" />
+              <text x="444" y="43" fill="var(--color-muted)" font-size="12" class="svg-label">
+                Serving and surfaces
+              </text>
+
+              <!-- Orthogonal connectors drawn BEFORE boxes (zero box crossings) -->
+              <!-- Data -> Train -->
+              <line
+                x1="120"
+                y1="128"
+                x2="120"
+                y2="160"
+                stroke="var(--color-muted)"
+                stroke-width="1.25"
+                marker-end="url(#cw-arrow)"
+              />
+              <!-- Train -> Registry -->
+              <line
+                x1="200"
+                y1="196"
+                x2="228"
+                y2="196"
+                stroke="var(--color-cool)"
+                stroke-width="1.25"
+                marker-end="url(#cw-arrow-cool)"
+              />
+              <!-- Train -> Analysis -->
+              <line
+                x1="120"
+                y1="232"
+                x2="120"
+                y2="256"
+                stroke="var(--color-muted)"
+                stroke-width="1.25"
+                marker-end="url(#cw-arrow)"
+              />
+              <!-- Registry -> FastAPI -->
+              <path
+                d="M 368,196 H 396 Q 404,196 404,188 V 156 Q 404,148 412,148 H 440"
+                fill="none"
+                stroke="var(--color-cool)"
+                stroke-width="1.5"
+                marker-end="url(#cw-arrow-cool)"
+              />
+              <rect x="374" y="120" width="56" height="18" rx="2" fill="var(--color-paper-3)" />
+              <text x="402" y="133" fill="var(--color-cool)" font-size="12" text-anchor="middle" class="svg-label">
+                Load
+              </text>
+
+              <!-- Analysis -> Showcase / site JSON along clean bottom corridor (y=316) -->
+              <path
+                d="M 120,296 V 308 Q 120,316 128,316 H 684 Q 692,316 692,308 V 116 Q 692,108 700,108 H 720"
+                fill="none"
+                stroke="var(--color-cool)"
+                stroke-width="1.2"
+                stroke-dasharray="5,4"
+                marker-end="url(#cw-arrow-cool)"
+              />
+              <rect x="292" y="290" width="104" height="18" rx="2" fill="var(--color-paper)" />
+              <text x="344" y="303" fill="var(--color-cool)" font-size="12" text-anchor="middle" class="svg-mono">
+                results.json
+              </text>
+
+              <!-- FastAPI -> Showcase site (port 1, top) -->
+              <path
+                d="M 652,120 H 670 Q 678,120 678,112 V 96 Q 678,88 686,88 H 720"
+                fill="none"
+                stroke="var(--color-cool)"
+                stroke-width="1.25"
+                marker-end="url(#cw-arrow-cool)"
+              />
+              <!-- FastAPI -> Web App /app (port 2, straight horizontal — operator entry) -->
+              <line
+                x1="652"
+                y1="168"
+                x2="720"
+                y2="168"
+                stroke="var(--color-accent)"
+                stroke-width="1.5"
+                marker-end="url(#cw-arrow-accent)"
+              />
+              <!-- FastAPI -> Monitoring DB (port 3, bottom) -->
+              <line
+                x1="546"
+                y1="192"
+                x2="546"
+                y2="232"
+                stroke="var(--color-muted)"
+                stroke-width="1.25"
+                marker-end="url(#cw-arrow)"
+              />
+              <rect x="556" y="202" width="60" height="18" rx="2" fill="var(--color-paper)" />
+              <text x="586" y="215" fill="var(--color-muted)" font-size="12" text-anchor="middle" class="svg-label">
+                SQLite
+              </text>
+
+              <!-- Node 1: Data & Pipeline -->
+              <rect x="40" y="64" width="160" height="64" rx="6" fill="var(--color-paper-2)" stroke="var(--color-rule-2)" stroke-width="1" />
+              <text x="120" y="92" fill="var(--color-ink)" font-size="13" font-weight="500" text-anchor="middle" class="svg-title">
+                Data &amp; Features
+              </text>
+              <text x="120" y="112" fill="var(--color-cool)" font-size="12" text-anchor="middle" class="svg-mono">
+                149,391 rows
+              </text>
+
+              <!-- Node 2: CV Trainer -->
+              <rect x="40" y="160" width="160" height="72" rx="6" fill="var(--color-paper-2)" stroke="var(--color-rule-2)" stroke-width="1" />
+              <text x="120" y="192" fill="var(--color-ink)" font-size="13" font-weight="500" text-anchor="middle" class="svg-title">
+                Stratified CV
+              </text>
+              <text x="120" y="212" fill="var(--color-cool)" font-size="12" text-anchor="middle" class="svg-mono">
+                src/train.py
+              </text>
+
+              <!-- Node 3: Registry -->
+              <rect x="228" y="160" width="140" height="72" rx="6" fill="var(--color-paper-2)" stroke="var(--color-cool)" stroke-width="1" />
+              <text x="298" y="192" fill="var(--color-ink)" font-size="13" font-weight="500" text-anchor="middle" class="svg-title">
+                Model Registry
+              </text>
+              <text x="298" y="212" fill="var(--color-cool)" font-size="12" text-anchor="middle" class="svg-mono">
+                champion.json
+              </text>
+
+              <!-- Node 4: Post-train analysis -->
+              <rect x="40" y="256" width="160" height="40" rx="6" fill="var(--color-paper-2)" stroke="var(--color-rule-2)" stroke-width="1" />
+              <text x="120" y="281" fill="var(--color-ink)" font-size="12" font-weight="500" text-anchor="middle" class="svg-title">
+                SHAP + Calibration
+              </text>
+
+              <!-- Node 5 (Instrument System): FastAPI -->
+              <rect x="440" y="104" width="212" height="88" rx="6" fill="var(--color-paper-2)" stroke="var(--color-cool)" stroke-width="1.5" />
+              <text x="546" y="134" fill="var(--color-cool)" font-size="14" font-weight="500" text-anchor="middle" class="svg-title">
+                FastAPI Runtime
+              </text>
+              <text x="546" y="155" fill="var(--color-ink-2)" font-size="12" text-anchor="middle" class="svg-mono">
+                /predict /explain
+              </text>
+              <text x="546" y="174" fill="var(--color-cool)" font-size="12" text-anchor="middle" class="svg-mono">
+                /conformal /recourse
+              </text>
+
+              <!-- Node 6: Showcase Site -->
+              <rect x="720" y="64" width="204" height="60" rx="6" fill="var(--color-paper-2)" stroke="var(--color-rule-2)" stroke-width="1" />
+              <text x="822" y="90" fill="var(--color-ink)" font-size="13" font-weight="500" text-anchor="middle" class="svg-title">
+                Showcase Site
+              </text>
+              <text x="822" y="109" fill="var(--color-cool)" font-size="12" text-anchor="middle" class="svg-mono">
+                web/site at /
+              </text>
+
+              <!-- Node 7 (Operator Focal): Web Console -->
+              <rect x="720" y="140" width="204" height="60" rx="6" fill="var(--color-paper-2)" stroke="var(--color-accent)" stroke-width="1.5" />
+              <text x="822" y="166" fill="var(--color-accent)" font-size="13" font-weight="500" text-anchor="middle" class="svg-title">
+                Operator Console
+              </text>
+              <text x="822" y="185" fill="var(--color-accent)" font-size="12" text-anchor="middle" class="svg-mono">
+                web/app at /app
+              </text>
+
+              <!-- Node 8: Monitoring DB + Streamlit -->
+              <rect x="440" y="232" width="212" height="60" rx="6" fill="var(--color-paper-2)" stroke="var(--color-rule-2)" stroke-width="1" />
+              <text x="546" y="258" fill="var(--color-ink)" font-size="13" font-weight="500" text-anchor="middle" class="svg-title">
+                Monitoring DB
+              </text>
+              <text x="546" y="277" fill="var(--color-muted)" font-size="12" text-anchor="middle" class="svg-label">
+                SQLite + PSI audit
+              </text>
+
+              <rect x="720" y="232" width="204" height="60" rx="6" fill="var(--color-paper-2)" stroke="var(--color-rule)" stroke-width="1" stroke-dasharray="4,3" />
+              <text x="822" y="258" fill="var(--color-ink-2)" font-size="13" font-weight="500" text-anchor="middle" class="svg-title">
+                Internal Console
+              </text>
+              <text x="822" y="277" fill="var(--color-muted)" font-size="12" text-anchor="middle" class="svg-mono">
+                app/ Streamlit
+              </text>
+
+              <!-- Horizontal bottom legend -->
+              <line x1="20" y1="352" x2="940" y2="352" stroke="var(--color-rule)" stroke-width="1" />
+              <rect x="20" y="368" width="16" height="10" rx="2" fill="var(--color-paper-2)" stroke="var(--color-accent)" stroke-width="1.5" />
+              <text x="44" y="377" fill="var(--color-ink-2)" font-size="12" class="svg-label">Operator console (/app)</text>
+
+              <rect x="240" y="368" width="16" height="10" rx="2" fill="var(--color-paper-2)" stroke="var(--color-cool)" stroke-width="1.2" />
+              <text x="264" y="377" fill="var(--color-ink-2)" font-size="12" class="svg-label">Measured API &amp; artifacts</text>
+
+              <line x1="484" y1="373" x2="512" y2="373" stroke="var(--color-cool)" stroke-width="1.2" stroke-dasharray="5,4" />
+              <text x="522" y="377" fill="var(--color-ink-2)" font-size="12" class="svg-label">Static build export</text>
+
+              <rect x="696" y="368" width="16" height="10" rx="2" fill="var(--color-paper-2)" stroke="var(--color-rule)" stroke-width="1" stroke-dasharray="4,3" />
+              <text x="720" y="377" fill="var(--color-ink-2)" font-size="12" class="svg-label">Preserved internal UI</text>
+            </svg>
+          </div>
+
+          <dl class="legend-text">
+            <div>
+              <dt>Offline training pipeline</dt>
+              <dd>Preprocesses 149,391 records, selects the champion on 5-fold CV, and writes artifacts.</dd>
+            </div>
+            <div>
+              <dt>Same-origin runtime</dt>
+              <dd>FastAPI serves static evidence at /, interactive console at /app, and Swagger at /docs.</dd>
+            </div>
+            <div>
+              <dt>Preserved analyst app</dt>
+              <dd>Existing Streamlit dashboard remains intact in app/ sharing the same prediction backend.</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <section id="honest-evidence" class="section-band section-band--evidence" aria-labelledby="evidence-heading">
+        <div class="container">
+          <div class="section-head">
+            <h2 id="evidence-heading">Where the models degrade or trade off fairness.</h2>
+            <p class="lead">Negative findings published alongside headline test results.</p>
+          </div>
+
+          <div class="evidence-grid">
+            <article class="evidence-cell">
+              <h3>Class weighting &amp; SMOTE</h3>
+              <p>
+                Weighting (<span class="measured">spw=10</span>) inflated raw Brier to
+                <span class="measured">0.1120</span> before isotonic fix (<span class="measured">0.0497</span>); SMOTE cut CV AUC
+                <span class="measured">0.8637</span> to <span class="measured">0.8525</span>.
+              </p>
+            </article>
+
+            <article class="evidence-cell">
+              <h3>Fairlearn trade-off</h3>
+              <p>
+                ThresholdOptimizer cut age DP
+                <span class="measured">0.0998</span> to <span class="measured">0.0048</span> while EO worsened
+                <span class="measured">0.1258</span> to <span class="measured">0.1808</span>.
+              </p>
+            </article>
+
+            <article class="evidence-cell">
+              <h3>Age ablation &amp; German</h3>
+              <p>
+                Dropping age cut EO to <span class="measured">0.0748</span>
+                (<span class="measured">0.8605</span> vs <span class="measured">0.8620</span>). German Credit:
+                <span class="measured">0.7885 [0.7139, 0.8532]</span>.
+              </p>
+            </article>
+          </div>
+
+          <ol class="limitations-list" aria-label="Documented model limitations">
+            <li>2011 Kaggle sample; unvalidated on current books. Cost rule assumes $10k loan, 12% margin, 60% LGD.</li>
+            <li>SHAP shows association, not cause. Recourse locks age and dependents; lending is not decided.</li>
+          </ol>
+        </div>
+      </section>
+
+      <section id="workbench" class="section-band section-band--deep" aria-labelledby="workbench-heading">
+        <div class="container">
+          <div class="section-head">
+            <h2 id="workbench-heading">Inside the interactive operator workbench.</h2>
+            <p class="lead">
+              Four live screens in <a class="inline-link" href="/app">/app</a> expose single-applicant checks, sensitivity curves, batch CSV scoring, and model audits against the same FastAPI runtime.
+            </p>
+          </div>
+
+          <div class="workbench-grid">
+            <figure class="workbench-frame">
+              <img
+                src="/assets/web_assess.png"
+                alt="Assess workspace showing 10 OpenAPI-validated applicant inputs on the left and default probability, split-conformal bounds, Decision Threshold Ruler, SHAP bars, narrative, and constrained recourse on the right."
+                loading="lazy"
+                width="1280"
+                height="2400"
+              />
+              <figcaption>
+                <strong>Assess (/app)</strong> — Calibrated risk score, conformal bounds on the Decision Threshold Ruler, SHAP drivers, narrative, and constrained recourse.
+              </figcaption>
+            </figure>
+
+            <figure class="workbench-frame">
+              <img
+                src="/assets/web_whatif.png"
+                alt="What-if workspace comparing original baseline risk against live modified sliders and steppers with an updated delta table."
+                loading="lazy"
+                width="1280"
+                height="1200"
+              />
+              <figcaption>
+                <strong>What-if (/app#/what-if)</strong> — Debounced sliders with request cancellation and side-by-side baseline comparison.
+              </figcaption>
+            </figure>
+
+            <figure class="workbench-frame">
+              <img
+                src="/assets/web_batch.png"
+                alt="Batch workspace showing scored CSV rows, Low and Medium risk summary counts, filter pills, sortable table, and export button."
+                loading="lazy"
+                width="1280"
+                height="860"
+              />
+              <figcaption>
+                <strong>Batch (/app#/batch)</strong> — Client-side CSV validation up to 1,000 rows, band filters, and formula-safe CSV export.
+              </figcaption>
+            </figure>
+
+            <figure class="workbench-frame">
+              <img
+                src="/assets/web_model.png"
+                alt="Model Intelligence workspace showing 5-model cross-validation and isolated test metrics, bootstrap confidence intervals, KS, PR-AUC, and Brier scores."
+                loading="lazy"
+                width="1280"
+                height="860"
+              />
+              <figcaption>
+                <strong>Model (/app#/model)</strong> — Cross-validated vs. isolated test benchmarks, calibration diffs, scorecard IV, and Fairlearn ablation tables.
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-note">
+          <p>
+            CreditWise is an academic decision-support prototype, not for real lending decisions. Commit
+            <span class="measured">5005fea</span> on
+            <time datetime="2026-12-16" class="measured">2026-12-16</time>.
+          </p>
+        </div>
+        <nav class="footer-links" aria-label="Documentation and repository links">
+          <a href="/docs">API docs</a>
+          <a href="https://github.com/krkreddyspace-ui/CreditWise" target="_blank" rel="noreferrer">GitHub</a>
+          <a href="https://github.com/krkreddyspace-ui/CreditWise/blob/main/README.md" target="_blank" rel="noreferrer">README.md</a>
+          <a href="https://github.com/krkreddyspace-ui/CreditWise/blob/main/docs/MODEL_CARD.md" target="_blank" rel="noreferrer">MODEL_CARD.md</a>
+          <a href="https://github.com/krkreddyspace-ui/CreditWise/blob/main/docs/DATASHEET.md" target="_blank" rel="noreferrer">DATASHEET.md</a>
+          <a href="https://github.com/krkreddyspace-ui/CreditWise/blob/main/docs/ABLATIONS.md" target="_blank" rel="noreferrer">ABLATIONS.md</a>
+        </nav>
+      </div>
+    </footer>
+
+    <script src="/hero-tick.js" defer></script>
+  </body>
+</html>

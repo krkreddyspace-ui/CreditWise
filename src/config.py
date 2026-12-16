@@ -85,6 +85,9 @@ REFERENCE_STATS_FILE = MODELS_DIR / "reference_distribution.joblib"
 SCORECARD_COMPARISON_FILE = RESULTS_DIR / "scorecard_comparison.csv"
 SCORECARD_FILE = MODELS_DIR / "scorecard.joblib"
 SHAP_BACKGROUND_FILE = MODELS_DIR / "shap_background.joblib"
+WEB_RESULTS_FILE = Path(
+    os.environ.get("CREDITWISE_WEB_RESULTS_FILE", str(PROJECT_ROOT / "web" / "shared" / "results.json"))
+)
 
 # ---------------------------------------------------------------------------
 # Reproducibility
@@ -152,6 +155,8 @@ DEFAULT_CORS_ORIGINS = [
     "http://localhost:8501",
     "http://127.0.0.1:8501",
     "http://localhost:3000",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
 ]
 DEFAULT_RATE_LIMIT_PER_MIN = 120
 

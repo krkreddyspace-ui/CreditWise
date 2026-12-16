@@ -10,6 +10,7 @@ and model/version metadata.
 import datetime
 import json
 import logging
+import math
 import os
 import subprocess
 import sys
@@ -18,10 +19,13 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+import joblib
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 logger = logging.getLogger(__name__)
@@ -31,22 +35,52 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+WEB_DIR = REPO_ROOT / "web"
+WEB_SITE_DIR = WEB_DIR / "site"
+WEB_SHARED_DIR = WEB_DIR / "shared"
+WEB_APP_DIST_DIR = WEB_DIR / "app" / "dist"
+
 from src.config import (
+    AGE_ABLATION_FILE,
     APP_DISCLAIMER,
     CALIBRATION_RESULTS_FILE,
     CONFORMAL_QUANTILES_FILE,
     CREDITWISE_ENV,
+    DECISION_ASSUMPTIONS,
+    DECISION_COMPARISON_FILE,
     DECISION_SUPPORT_LABELS,
     DEFAULT_CORS_ORIGINS,
     DEFAULT_RATE_LIMIT_PER_MIN,
+    FAIRNESS_MITIGATION_FILE,
+    FAIRNESS_SUMMARY_FILE,
+    IV_TABLE_FILE,
     MAX_BATCH_SIZE,
     MODEL_METADATA_FILE,
+    MONITORING_DB_FILE,
+    MONOTONIC_COMPARISON_FILE,
+    PSI_ALERT_THRESHOLD,
+    PSI_WARN_THRESHOLD,
+    REFERENCE_STATS_FILE,
+    RESULTS_DIR,
+    RISK_LABELS,
     RISK_THRESHOLDS,
+    SCORECARD_BASE_ODDS,
+    SCORECARD_BASE_SCORE,
+    SCORECARD_COMPARISON_FILE,
+    SCORECARD_FILE,
+    SCORECARD_PDO,
+    WEB_RESULTS_FILE,
 )
 from src.conformal import calculate_conformal_interval
 from src.counterfactual import generate_counterfactual_recourse
 from src.explainability import explain_single
-from src.monitoring import log_prediction, log_predictions_batch
+from src.export_ui_data import _sanitize_json
+from src.monitoring import (
+    compute_drift_report,
+    load_logged_predictions,
+    log_prediction,
+    log_predictions_batch,
+)
 from src.narrative import generate_executive_narrative
 from src.pdf_generator import generate_credit_dossier_pdf
 from src.predict import (
@@ -80,14 +114,184 @@ def _get_git_sha() -> str:
         return "unknown"
 
 
+class FieldErrorDetail(BaseModel):
+    field: str
+    loc: list[str | int]
+    message: str
+    type: str
+
+
+class ValidationErrorResponse(BaseModel):
+    error: str = "validation_error"
+    detail: str
+    field_errors: list[FieldErrorDetail]
+
+
+class RateLimitErrorResponse(BaseModel):
+    error: str = "rate_limit_exceeded"
+    detail: str
+    retry_after_seconds: int
+    limit_per_minute: int
+
+
+class ApiErrorResponse(BaseModel):
+    error: str = "server_error"
+    detail: str
+
+
+class HealthResponse(BaseModel):
+    status: str
+    environment: str
+    model_name: str
+    model_version: str
+    is_synthetic_demo: bool
+    is_demo_model: bool
+    features_count: int
+    pipeline_ready: bool
+
+
+class VersionResponse(BaseModel):
+    api_version: str
+    model_name: str
+    model_version: str
+    is_demo_model: bool
+    git_sha: str
+    training_date: str
+    dataset_hash: str
+    metrics: list[dict[str, Any]]
+
+
+class ResultsSummaryResponse(BaseModel):
+    schema_version: str
+    generated_at: str
+    git_sha: str
+    is_demo_model: bool
+    results_origin: str
+    results_belong_to_real_model: bool
+    serving_is_demo_model: bool
+    results_note: str
+    provenance_note: str
+    blocks: dict[str, Any]
+    missing: list[dict[str, Any]]
+
+
+class DecisionThresholdBand(BaseModel):
+    category: str
+    label: str
+    decision_support: str
+    min_inclusive: float
+    max_exclusive: float | None = None
+
+
+class DecisionThresholdsResponse(BaseModel):
+    active_risk_thresholds: dict[str, float]
+    active_policy_note: str
+    bands: list[DecisionThresholdBand]
+    cost_assumptions: dict[str, float]
+    cost_comparison_available: bool
+    cost_comparison: list[dict[str, Any]]
+
+
+class DriftSignalItem(BaseModel):
+    signal: str
+    psi: float
+    status: str
+
+
+class DriftReportResponse(BaseModel):
+    psi_warn_threshold: float
+    psi_alert_threshold: float
+    logged_predictions_count: int
+    reference_available: bool
+    has_drift_data: bool
+    alert_count: int
+    warning_count: int
+    items: list[DriftSignalItem]
+
+
+class FairnessSummaryResponse(BaseModel):
+    available: bool
+    threshold: float
+    age_summary: dict[str, Any] | None = None
+    dependents_summary: dict[str, Any] | None = None
+    age_groups: list[dict[str, Any]]
+    dependents_groups: list[dict[str, Any]]
+    mitigation_before_after: list[dict[str, Any]]
+    age_ablation: list[dict[str, Any]]
+    missing_files: list[str]
+
+
+class ScoreBandInfo(BaseModel):
+    band_label: str
+    min_score_inclusive: int
+    max_score_exclusive: int | None = None
+    reference_good_bad_odds: float
+    implied_default_prob: float
+
+
+class ScorecardSummaryResponse(BaseModel):
+    available: bool
+    scorecard_model_loaded: bool
+    base_score: int
+    pdo: int
+    base_odds: float
+    score_bands: list[ScoreBandInfo]
+    iv_table: list[dict[str, Any]]
+    scorecard_comparison: list[dict[str, Any]]
+    monotonic_comparison: list[dict[str, Any]]
+    missing_files: list[str]
+
+
 # Initialize FastAPI App
 app = FastAPI(
     title="CreditWise REST API",
-    description="Explainable AI Framework for Credit Risk Assessment and Loan Decision Support.",
+    description=(
+        "Explainable AI Framework for Credit Risk Assessment and Loan Decision Support.\n\n"
+        "### Standard UI Error Shapes\n"
+        "- **422 Unprocessable Entity (`ValidationErrorResponse`)**: returns `error='validation_error'`, "
+        "`detail`, and `field_errors` with `{field, loc, message, type}` mapped to request fields.\n"
+        "- **429 Too Many Requests (`RateLimitErrorResponse`)**: returns `Retry-After` HTTP header plus "
+        "`retry_after_seconds` and `limit_per_minute`.\n"
+        "- **500 Internal Server Error (`ApiErrorResponse`)**: returns sanitized `{error, detail}` without "
+        "stack traces or server paths."
+    ),
     version="1.0.0",
     docs_url="/docs",
     redoc_url="/redoc",
+    responses={
+        422: {"model": ValidationErrorResponse, "description": "Field-level input validation errors"},
+        429: {"model": RateLimitErrorResponse, "description": "Per-IP rate limit exceeded"},
+        500: {"model": ApiErrorResponse, "description": "Sanitized internal server error"},
+    },
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Return UI-friendly 422 field errors mapped directly to ApplicantProfile field keys."""
+    field_errors = []
+    for err in exc.errors():
+        loc = list(err.get("loc", []))
+        trimmed_loc = loc[1:] if loc and loc[0] == "body" else loc
+        field_key = ".".join(str(part) for part in trimmed_loc) if trimmed_loc else "request"
+        field_errors.append(
+            {
+                "field": field_key,
+                "loc": loc,
+                "message": str(err.get("msg", "Invalid value")),
+                "type": str(err.get("type", "value_error")),
+            }
+        )
+    count = len(field_errors)
+    noun = "validation error" if count == 1 else "validation errors"
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content={
+            "error": "validation_error",
+            "detail": f"{count} {noun} in request payload.",
+            "field_errors": field_errors,
+        },
+    )
 
 
 @app.exception_handler(Exception)
@@ -96,7 +300,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     logger.exception("Unhandled server error on %s %s", request.method, request.url.path)
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        content={"detail": "Internal server error."},
+        content={"error": "server_error", "detail": "Internal server error."},
     )
 
 
@@ -122,7 +326,19 @@ async def security_and_logging_middleware(request: Request, call_next):
     # 1. Optional API-Key header auth (disabled when CREDITWISE_API_KEY is unset)
     expected_key = os.environ.get("CREDITWISE_API_KEY", "").strip()
     public_paths = {"/", "/health", "/version", "/docs", "/redoc", "/openapi.json"}
-    if expected_key and path not in public_paths:
+    is_static_site_asset = False
+    if request.method == "GET" and WEB_SITE_DIR.is_dir():
+        rel_site = path.lstrip("/")
+        if rel_site:
+            candidate = (WEB_SITE_DIR / rel_site).resolve()
+            try:
+                is_static_site_asset = (
+                    candidate.is_relative_to(WEB_SITE_DIR.resolve()) and candidate.is_file()
+                )
+            except ValueError:
+                is_static_site_asset = False
+    is_public = path in public_paths or path.startswith(("/app", "/shared")) or is_static_site_asset
+    if expected_key and not is_public:
         provided = request.headers.get("X-API-Key", "")
         if provided != expected_key:
             return JSONResponse(
@@ -138,9 +354,16 @@ async def security_and_logging_middleware(request: Request, call_next):
         timestamps = [ts for ts in _rate_limit_buckets[client_ip] if ts >= window_start]
         if len(timestamps) >= limit:
             _rate_limit_buckets[client_ip] = timestamps
+            retry_after = max(1, math.ceil(60.0 - (now - timestamps[0]))) if timestamps else 60
             return JSONResponse(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                content={"detail": "Rate limit exceeded. Try again later."},
+                headers={"Retry-After": str(retry_after)},
+                content={
+                    "error": "rate_limit_exceeded",
+                    "detail": "Rate limit exceeded. Try again later.",
+                    "retry_after_seconds": retry_after,
+                    "limit_per_minute": limit,
+                },
             )
         timestamps.append(now)
         _rate_limit_buckets[client_ip] = timestamps
@@ -154,6 +377,27 @@ async def security_and_logging_middleware(request: Request, call_next):
             content={"detail": "Internal server error."},
         )
     duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+    if not path.startswith(("/docs", "/redoc")):
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            (
+                "default-src 'self'; "
+                "script-src 'self'; "
+                "style-src 'self' https://fonts.googleapis.com; "
+                "style-src-attr 'unsafe-inline'; "
+                "font-src 'self' https://fonts.gstatic.com; "
+                "img-src 'self' data: blob:; "
+                "connect-src 'self'; "
+                "object-src 'none'; "
+                "base-uri 'self'; "
+                "form-action 'self'; "
+                "frame-ancestors 'none'"
+            ),
+        )
     logger.info(
         json.dumps(
             {
@@ -221,6 +465,20 @@ class ApplicantProfile(BaseModel):
             "NumberOfTime60-89DaysPastDueNotWorse": self.NumberOfTime60_89DaysPastDueNotWorse,
             "NumberOfDependents": self.NumberOfDependents,
         }
+
+
+class ExampleApplicantPreset(BaseModel):
+    id: str
+    title: str
+    summary: str
+    is_illustrative: bool = True
+    profile: ApplicantProfile
+
+
+class ExamplesResponse(BaseModel):
+    is_illustrative: bool = True
+    source_note: str
+    presets: list[ExampleApplicantPreset]
 
 
 class SinglePredictionResponse(BaseModel):
@@ -296,28 +554,48 @@ def _handle_unexpected_error(context: str, err: Exception) -> HTTPException:
 
 # Routes
 @app.get("/", tags=["System Information"])
-def root_info():
-    """Returns API overview and documentation links."""
+def root_info(request: Request):
+    """Serves the static showcase to browsers or API overview JSON to API clients."""
+    accept = request.headers.get("accept", "")
+    site_index = WEB_SITE_DIR / "index.html"
+    if "text/html" in accept and site_index.is_file():
+        return FileResponse(site_index)
     return {
         "title": "CreditWise Explainable AI REST API",
         "status": "online",
         "documentation": "/docs",
+        "showcase": "/",
+        "app": "/app",
         "disclaimer": APP_DISCLAIMER,
     }
 
 
-@app.get("/health", tags=["System Information"])
+@app.get("/app", include_in_schema=False)
+def serve_web_app_root():
+    """Serves the built React console directly at /app without requiring a trailing slash."""
+    app_index = WEB_APP_DIST_DIR / "index.html"
+    if not app_index.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Web console build not found. Run `npm run build` first.",
+        )
+    return FileResponse(app_index)
+
+
+@app.get("/health", response_model=HealthResponse, tags=["System Information"])
 def health_check():
     """System health check endpoint verifying model artifact readiness."""
     try:
         arts = get_system_artefacts()
         meta = arts.get("metadata", {})
+        is_demo = bool(meta.get("is_synthetic_demo", False))
         return {
             "status": "healthy",
             "environment": CREDITWISE_ENV,
             "model_name": meta.get("best_model_name", "Unknown"),
             "model_version": meta.get("model_version", "1.0.0"),
-            "is_synthetic_demo": bool(meta.get("is_synthetic_demo", False)),
+            "is_synthetic_demo": is_demo,
+            "is_demo_model": is_demo,
             "features_count": len(arts.get("feature_names", [])),
             "pipeline_ready": arts.get("pipeline") is not None,
         }
@@ -329,7 +607,7 @@ def health_check():
         ) from e
 
 
-@app.get("/version", tags=["System Information"])
+@app.get("/version", response_model=VersionResponse, tags=["System Information"])
 def get_version():
     """Returns model name, version, training date, git SHA, dataset hash, and metrics."""
     arts = get_system_artefacts()
@@ -342,6 +620,7 @@ def get_version():
         "api_version": app.version,
         "model_name": meta.get("best_model_name", "Unknown"),
         "model_version": meta.get("model_version", "1.0.0"),
+        "is_demo_model": bool(meta.get("is_synthetic_demo", False)),
         "git_sha": _get_git_sha(),
         "training_date": training_date or "unknown",
         "dataset_hash": meta.get("dataset_hash", "unknown"),
@@ -389,6 +668,342 @@ def get_model_performance():
         "calibration": cal_results,
         "conformal": conformal_results,
     }
+
+
+def _read_csv_records_if_exists(path: Path) -> list[dict[str, Any]]:
+    if not Path(path).is_file():
+        return []
+    df = pd.read_csv(path)
+    return list(_sanitize_json(df.to_dict(orient="records")))
+
+
+def _read_json_if_exists(path: Path) -> Any | None:
+    if not Path(path).is_file():
+        return None
+    return _sanitize_json(json.loads(Path(path).read_text(encoding="utf-8")))
+
+
+@app.get(
+    "/results/summary",
+    response_model=ResultsSummaryResponse,
+    tags=["Monitoring & Governance"],
+    responses={404: {"model": ApiErrorResponse, "description": "results.json export not found"}},
+)
+def get_results_summary():
+    """Returns provenance-backed benchmark summary from web/shared/results.json."""
+    results_path = Path(WEB_RESULTS_FILE)
+    if not results_path.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Results summary not found. Run `python -m src.export_ui_data` first.",
+        )
+    data = json.loads(results_path.read_text(encoding="utf-8"))
+
+    serving_demo = False
+    try:
+        serving_demo = bool(get_system_artefacts().get("metadata", {}).get("is_synthetic_demo", False))
+    except RuntimeError:
+        serving_demo = False
+
+    belongs_real = bool(data.get("results_belong_to_real_model", not data.get("is_demo_model", False)))
+    if belongs_real and serving_demo:
+        note = (
+            "These benchmark numbers belong to the real Kaggle-trained model; the running API is "
+            "currently serving the synthetic demo fallback model for live predictions."
+        )
+    elif belongs_real:
+        note = "These benchmark numbers belong to the real Kaggle-trained CreditWise champion model."
+    else:
+        note = "These benchmark numbers were exported from synthetic demonstration artefacts."
+
+    return ResultsSummaryResponse(
+        schema_version=str(data.get("schema_version", "1.0.0")),
+        generated_at=str(data.get("generated_at", "")),
+        git_sha=str(data.get("git_sha", "unknown")),
+        is_demo_model=bool(data.get("is_demo_model", False)),
+        results_origin=str(data.get("results_origin", "trained_model_artefacts")),
+        results_belong_to_real_model=belongs_real,
+        serving_is_demo_model=serving_demo,
+        results_note=note,
+        provenance_note=str(data.get("provenance_note", "")),
+        blocks=dict(data.get("blocks", {})),
+        missing=list(data.get("missing", [])),
+    )
+
+
+@app.get(
+    "/decision/thresholds",
+    response_model=DecisionThresholdsResponse,
+    tags=["Inference"],
+)
+def get_decision_thresholds():
+    """Returns the active /predict classification thresholds and cost-optimized comparison."""
+    low_max = float(RISK_THRESHOLDS["low_max"])
+    med_max = float(RISK_THRESHOLDS["medium_max"])
+    bands = [
+        DecisionThresholdBand(
+            category="low",
+            label=RISK_LABELS["low"],
+            decision_support=DECISION_SUPPORT_LABELS["low"],
+            min_inclusive=0.0,
+            max_exclusive=low_max,
+        ),
+        DecisionThresholdBand(
+            category="medium",
+            label=RISK_LABELS["medium"],
+            decision_support=DECISION_SUPPORT_LABELS["medium"],
+            min_inclusive=low_max,
+            max_exclusive=med_max,
+        ),
+        DecisionThresholdBand(
+            category="high",
+            label=RISK_LABELS["high"],
+            decision_support=DECISION_SUPPORT_LABELS["high"],
+            min_inclusive=med_max,
+            max_exclusive=None,
+        ),
+    ]
+    cost_rows = _read_csv_records_if_exists(Path(DECISION_COMPARISON_FILE))
+    return DecisionThresholdsResponse(
+        active_risk_thresholds={k: float(v) for k, v in RISK_THRESHOLDS.items()},
+        active_policy_note=(
+            f"/predict classifies Low Risk (< {low_max:.2f}), Medium Risk "
+            f"[{low_max:.2f}, {med_max:.2f}), and High Risk (>= {med_max:.2f})."
+        ),
+        bands=bands,
+        cost_assumptions={k: float(v) for k, v in DECISION_ASSUMPTIONS.items()},
+        cost_comparison_available=bool(cost_rows),
+        cost_comparison=cost_rows,
+    )
+
+
+@app.get(
+    "/monitoring/drift",
+    response_model=DriftReportResponse,
+    tags=["Monitoring & Governance"],
+)
+def get_monitoring_drift():
+    """Returns latest per-feature and prediction-score PSI from SQLite monitoring logs."""
+    ref_path = Path(REFERENCE_STATS_FILE)
+    db_path = Path(MONITORING_DB_FILE)
+    logged_df = load_logged_predictions(db_path=db_path)
+    n_logged = int(len(logged_df))
+    ref_exists = ref_path.is_file()
+
+    if not ref_exists or logged_df.empty:
+        return DriftReportResponse(
+            psi_warn_threshold=float(PSI_WARN_THRESHOLD),
+            psi_alert_threshold=float(PSI_ALERT_THRESHOLD),
+            logged_predictions_count=n_logged,
+            reference_available=ref_exists,
+            has_drift_data=False,
+            alert_count=0,
+            warning_count=0,
+            items=[],
+        )
+
+    ref = joblib.load(ref_path)
+    report_df = compute_drift_report(ref["features"], ref["probabilities"], logged_df)
+    items = [
+        DriftSignalItem(
+            signal=str(row["Feature / Signal"]),
+            psi=float(row["PSI"]),
+            status=str(row["Status"]),
+        )
+        for row in report_df.to_dict(orient="records")
+    ]
+    alert_count = sum(1 for item in items if item.status == "ALERT")
+    warning_count = sum(1 for item in items if item.status == "WARNING")
+    return DriftReportResponse(
+        psi_warn_threshold=float(PSI_WARN_THRESHOLD),
+        psi_alert_threshold=float(PSI_ALERT_THRESHOLD),
+        logged_predictions_count=n_logged,
+        reference_available=True,
+        has_drift_data=bool(items),
+        alert_count=alert_count,
+        warning_count=warning_count,
+        items=items,
+    )
+
+
+@app.get(
+    "/fairness/summary",
+    response_model=FairnessSummaryResponse,
+    tags=["Monitoring & Governance"],
+)
+def get_fairness_summary():
+    """Returns group-level fairness metrics, age ablation, and Fairlearn mitigation results."""
+    fair_sum_path = Path(FAIRNESS_SUMMARY_FILE)
+    fair_age_path = Path(RESULTS_DIR) / "fairness_age.csv"
+    fair_dep_path = Path(RESULTS_DIR) / "fairness_dependents.csv"
+    fair_mit_path = Path(FAIRNESS_MITIGATION_FILE)
+    ablation_path = Path(AGE_ABLATION_FILE)
+
+    summary_data = _read_json_if_exists(fair_sum_path) or {}
+    age_groups = _read_csv_records_if_exists(fair_age_path)
+    dependents_groups = _read_csv_records_if_exists(fair_dep_path)
+    mitigation = _read_csv_records_if_exists(fair_mit_path)
+    ablation = _read_csv_records_if_exists(ablation_path)
+
+    checked = [
+        ("reports/results/fairness_summary.json", fair_sum_path),
+        ("reports/results/fairness_age.csv", fair_age_path),
+        ("reports/results/fairness_dependents.csv", fair_dep_path),
+        ("reports/results/fairness_mitigation_comparison.csv", fair_mit_path),
+        ("reports/results/age_ablation_comparison.csv", ablation_path),
+    ]
+    missing_files = [label for label, p in checked if not p.is_file()]
+
+    return FairnessSummaryResponse(
+        available=bool(summary_data or age_groups or dependents_groups or mitigation or ablation),
+        threshold=float(RISK_THRESHOLDS["low_max"]),
+        age_summary=summary_data.get("age"),
+        dependents_summary=summary_data.get("dependents"),
+        age_groups=age_groups,
+        dependents_groups=dependents_groups,
+        mitigation_before_after=mitigation,
+        age_ablation=ablation,
+        missing_files=missing_files,
+    )
+
+
+@app.get(
+    "/scorecard/summary",
+    response_model=ScorecardSummaryResponse,
+    tags=["Monitoring & Governance"],
+)
+def get_scorecard_summary():
+    """Returns Information Value table, scorecard benchmarks, and odds-derived score bands."""
+    iv_path = Path(IV_TABLE_FILE)
+    sc_comp_path = Path(SCORECARD_COMPARISON_FILE)
+    mono_path = Path(MONOTONIC_COMPARISON_FILE)
+    sc_model_path = Path(SCORECARD_FILE)
+
+    iv_rows = _read_csv_records_if_exists(iv_path)
+    sc_comp = _read_csv_records_if_exists(sc_comp_path)
+    mono_comp = _read_csv_records_if_exists(mono_path)
+
+    missing_files = []
+    for label, p in (
+        ("reports/results/iv_table.csv", iv_path),
+        ("reports/results/scorecard_comparison.csv", sc_comp_path),
+        ("reports/results/monotonic_comparison.csv", mono_path),
+    ):
+        if not p.is_file():
+            missing_files.append(label)
+
+    base = int(SCORECARD_BASE_SCORE)
+    pdo = int(SCORECARD_PDO)
+    odds = float(SCORECARD_BASE_ODDS)
+    band_defs = [
+        ("Below Base (< 560)", 0, 560, 540),
+        ("Sub-Base (560-579)", 560, 580, 570),
+        ("Near-Base (580-599)", 580, 600, 590),
+        ("Base Band (600-619)", 600, 620, 610),
+        ("Strong Band (620-639)", 620, 640, 630),
+        ("Prime Band (>= 640)", 640, None, 650),
+    ]
+    score_bands = []
+    for label, lo, hi, mid in band_defs:
+        band_odds = odds * (2.0 ** ((mid - base) / pdo))
+        implied_pd = 1.0 / (1.0 + band_odds)
+        score_bands.append(
+            ScoreBandInfo(
+                band_label=label,
+                min_score_inclusive=lo,
+                max_score_exclusive=hi,
+                reference_good_bad_odds=round(band_odds, 2),
+                implied_default_prob=round(implied_pd, 4),
+            )
+        )
+
+    return ScorecardSummaryResponse(
+        available=bool(iv_rows or sc_comp or mono_comp),
+        scorecard_model_loaded=sc_model_path.is_file(),
+        base_score=base,
+        pdo=pdo,
+        base_odds=odds,
+        score_bands=score_bands,
+        iv_table=iv_rows,
+        scorecard_comparison=sc_comp,
+        monotonic_comparison=mono_comp,
+        missing_files=missing_files,
+    )
+
+
+@app.get("/examples", response_model=ExamplesResponse, tags=["Inference"])
+def get_example_applicants():
+    """Returns 3 clearly labelled illustrative applicant profiles for UI exploration."""
+    presets = [
+        ExampleApplicantPreset(
+            id="prime-low-utilization",
+            title="Low utilization, clean repayment history",
+            summary="Illustrative input with 12% unsecured utilization, zero past-due records, and moderate debt ratio.",
+            is_illustrative=True,
+            profile=ApplicantProfile.model_validate(
+                {
+                    "RevolvingUtilizationOfUnsecuredLines": 0.12,
+                    "age": 46,
+                    "NumberOfTime30-59DaysPastDueNotWorse": 0,
+                    "DebtRatio": 0.22,
+                    "MonthlyIncome": 7800.0,
+                    "NumberOfOpenCreditLinesAndLoans": 8,
+                    "NumberOfTimes90DaysLate": 0,
+                    "NumberRealEstateLoansOrLines": 1,
+                    "NumberOfTime60-89DaysPastDueNotWorse": 0,
+                    "NumberOfDependents": 1,
+                }
+            ),
+        ),
+        ExampleApplicantPreset(
+            id="moderate-elevated-utilization",
+            title="Elevated utilization with mild delinquency",
+            summary="Illustrative input with 58% utilization, one 30-59 day delinquency, and 0.44 debt ratio.",
+            is_illustrative=True,
+            profile=ApplicantProfile.model_validate(
+                {
+                    "RevolvingUtilizationOfUnsecuredLines": 0.58,
+                    "age": 37,
+                    "NumberOfTime30-59DaysPastDueNotWorse": 1,
+                    "DebtRatio": 0.44,
+                    "MonthlyIncome": 4900.0,
+                    "NumberOfOpenCreditLinesAndLoans": 6,
+                    "NumberOfTimes90DaysLate": 0,
+                    "NumberRealEstateLoansOrLines": 1,
+                    "NumberOfTime60-89DaysPastDueNotWorse": 0,
+                    "NumberOfDependents": 2,
+                }
+            ),
+        ),
+        ExampleApplicantPreset(
+            id="high-delinquency-stress",
+            title="Severe utilization and multi-bucket delinquency",
+            summary="Illustrative stress profile with 91% utilization and past-due events across 30-59, 60-89, and 90+ buckets.",
+            is_illustrative=True,
+            profile=ApplicantProfile.model_validate(
+                {
+                    "RevolvingUtilizationOfUnsecuredLines": 0.91,
+                    "age": 33,
+                    "NumberOfTime30-59DaysPastDueNotWorse": 2,
+                    "DebtRatio": 0.72,
+                    "MonthlyIncome": 3100.0,
+                    "NumberOfOpenCreditLinesAndLoans": 5,
+                    "NumberOfTimes90DaysLate": 1,
+                    "NumberRealEstateLoansOrLines": 0,
+                    "NumberOfTime60-89DaysPastDueNotWorse": 1,
+                    "NumberOfDependents": 1,
+                }
+            ),
+        ),
+    ]
+    return ExamplesResponse(
+        is_illustrative=True,
+        source_note=(
+            "Illustrative synthetic input presets for interactive model exploration only — "
+            "not real borrower profiles or historical dataset rows."
+        ),
+        presets=presets,
+    )
 
 
 @app.post("/predict", response_model=SinglePredictionResponse, tags=["Inference"])
@@ -581,6 +1196,14 @@ def download_pdf_dossier(profile: ApplicantProfile):
         )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+
+
+if WEB_SHARED_DIR.is_dir():
+    app.mount("/shared", StaticFiles(directory=str(WEB_SHARED_DIR)), name="web_shared")
+if WEB_APP_DIST_DIR.is_dir():
+    app.mount("/app", StaticFiles(directory=str(WEB_APP_DIST_DIR), html=True), name="web_app")
+if WEB_SITE_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=str(WEB_SITE_DIR), html=True), name="web_site")
 
 
 if __name__ == "__main__":

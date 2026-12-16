@@ -9,7 +9,7 @@
 ![Docker](https://img.shields.io/badge/Docker-Ready-2496ED)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-> **Deployment Status**: Configured (`render.yaml`, `Dockerfile`, [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md), [MODEL_DEPLOYMENT_GUIDE.md](MODEL_DEPLOYMENT_GUIDE.md)), awaiting manual Render Blueprint connection. **Public URL**: *(Pending deployment — `https://creditwise-ui.onrender.com`)*
+> **Deployment Status**: Configured (`render.yaml`, `Dockerfile`, [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md), [MODEL_DEPLOYMENT_GUIDE.md](MODEL_DEPLOYMENT_GUIDE.md)), awaiting manual Render Blueprint connection. **Public URL**: *(Pending deployment — configured services: `creditwise-api` & `creditwise-analyst`)*
 
 > **Academic Prototype Disclaimer**
 > CreditWise is a college Major Project prototype. All predictions are estimates
@@ -28,7 +28,47 @@ CreditWise is an enterprise-grade end-to-end machine-learning framework that:
 3. Explains *why* the model produced that prediction using **SHAP** (SHapley Additive exPlanations).
 4. Compares four ML algorithms (XGBoost, LightGBM, Random Forest, Logistic Regression) and selects the best by experimental evaluation.
 5. Calibrates and audits probabilities using **Platt Scaling & Isotonic Regression** (`XGBoost (Unweighted)` achieves **0.0494** raw Brier score; weighted XGBoost improves **0.1120 → 0.0497**).
-6. Serves predictions via an interactive **Superdesign Streamlit Dashboard** and a production **FastAPI REST Microservice**.
+6. Serves predictions via a custom **Console web showcase (`/`), React + TypeScript operational console (`/app`), a **FastAPI REST microservice**, and the preserved **Streamlit analyst dashboard (`8501`)**.
+
+---
+
+## Live UI
+
+CreditWise pairs a dark-graphite static showcase (`/`) backed by `web/shared/results.json` with a live React + TypeScript underwriting console (`/app`) built against the FastAPI OpenAPI schema:
+
+![CreditWise Web Console — Assess View](docs/assets/web_assess.png)
+
+### How to Run the Web UI & Backend
+
+**Production build (single-origin FastAPI serving `/`, `/app`, and all REST endpoints on port `8000`)**:
+
+```bash
+# 1. Regenerate UI benchmark data from reports/results/ and models/ (optional if using committed web/shared/results.json)
+python -m src.export_ui_data
+
+# 2. Build showcase (web/site/index.html) and React console (web/app/dist/)
+npm ci
+npm run build
+
+# 3. Start FastAPI (serves http://localhost:8000/, http://localhost:8000/app, http://localhost:8000/docs)
+uvicorn src.api:app --host 127.0.0.1 --port 8000
+```
+
+**Frontend development mode (Vite HMR at `http://localhost:5173/app/`)**:
+
+```bash
+# Terminal 1 — allow Vite dev origin cross-origin against the FastAPI backend
+CREDITWISE_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173 uvicorn src.api:app --reload --port 8000
+
+# Terminal 2 — start Vite dev server
+npm run dev
+```
+
+**Internal Streamlit analyst dashboard (preserved)**:
+
+```bash
+streamlit run app/app.py
+```
 
 ---
 
@@ -41,13 +81,14 @@ CreditWise is an enterprise-grade end-to-end machine-learning framework that:
 git clone https://github.com/krkreddyspace-ui/CreditWise.git
 cd CreditWise
 
-# Launch both Web Dashboard (8501) and REST API (8000)
-# (If running from a clean clone without models/, run `python -m src.train` first with cs-training.csv in data/raw/)
+# Launch unified Web + API service (8000) and Streamlit Analyst Console (8501)
+# (If running from a clean clone without models/, python -m src.bootstrap starts a labelled synthetic demo fallback)
 docker compose up --build
 ```
 
-- **Interactive Streamlit Web Dashboard**: `http://localhost:8501`
+- **Showcase & Web Console**: `http://localhost:8000/` and `http://localhost:8000/app`
 - **FastAPI OpenAPI Swagger Documentation**: `http://localhost:8000/docs`
+- **Interactive Streamlit Analyst Dashboard**: `http://localhost:8501`
 
 ---
 
@@ -84,11 +125,24 @@ streamlit run app/app.py
 uvicorn src.api:app --reload --port 8000
 ```
 
-#### 5. Run automated test suite (74 tests, 85.90% `src/` coverage — works from a clean clone)
+Once the web UI is built (`npm run build`), FastAPI serves `web/site/` at `/` (browsers) and `web/app/dist/` at `/app` same-origin. For local frontend hot-reload on Vite's dev port (`http://localhost:5173`):
+
+```bash
+# Terminal 1 — enable Vite dev origin if calling the API directly cross-origin
+CREDITWISE_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173 uvicorn src.api:app --reload --port 8000
+
+# Terminal 2 — start Vite dev server (http://localhost:5173/app/)
+npm run dev
+```
+
+#### 5. Run automated test suites (Python `86 passed`, `85.83%` `src/` coverage; Frontend `9` Vitest + `3` Playwright E2E)
 
 ```bash
 # Uses synthetic 2,000-row session models in conftest.py if data/raw/ and models/ are absent
 pytest -q
+
+# Frontend checks (TypeScript, ESLint, Vitest unit tests, Vite + showcase build, Playwright E2E)
+npm run typecheck && npm run lint && npm run test && npm run build && npm run test:e2e
 ```
 
 ---
@@ -102,34 +156,48 @@ flowchart LR
     C --> D["Champion Model<br/>(XGBoost Unweighted)"]
     B --> E["Calibration Split (X_cal)"]
     E --> F["Platt / Isotonic + Split-Conformal<br/>+ Fairlearn + Cost Thresholds"]
-    D --> G["MLflow Tracking (sqlite:///mlflow.db)<br/>+ Saved Artefacts (models/)"]
-    G --> H["FastAPI Microservice (src/api.py)<br/>/predict, /explain, /conformal, /recourse, /dossier/pdf"]
-    G --> I["Streamlit Dashboard (app/app.py)<br/>7 Pages incl. Monitoring & Scorecard"]
+    D --> G["MLflow Tracking + Registry (models/)<br/>+ Export Script (web/shared/results.json)"]
+    G --> H["FastAPI Server (src/api.py :8000)<br/>/, /app, /predict, /explain, /conformal, /recourse, /results/summary"]
+    H --> W["Showcase (web/site/) & React Console (web/app/)"]
+    G --> I["Streamlit Analyst Console (app/app.py :8501)<br/>7 Pages incl. Monitoring & Scorecard"]
     H --> J["SQLite Prediction Logs<br/>+ PSI Drift Detection (src/monitoring.py)"]
 ```
 
-## Dashboard Previews (`TODO` — Capture Locally)
-> Screenshots have not been captured in this headless environment. See [docs/assets/README.md](docs/assets/README.md) for exact capture instructions.
+## Interface Previews
 
-- **TODO**: `docs/assets/overview_dashboard.png` — *Overview Dashboard*
-- **TODO**: `docs/assets/risk_assessment_shap.png` — *Risk Assessment (SHAP Waterfall + Scorecard + Recourse)*
-- **TODO**: `docs/assets/what_if_simulator.png` — *What-If Counterfactual Simulator*
-- **TODO**: `docs/assets/fairness_audit.png` — *Methodology & Ethics → Responsible AI & Fairness*
-- **TODO**: `docs/assets/model_intelligence.png` — *Model Intelligence & Scorecard/Monotonicity*
-- **TODO**: `docs/assets/monitoring_drift.png` — *Monitoring & PSI Drift Detection*
+Screenshots captured locally against the running production build (`uvicorn src.api:app` + Playwright headless Chromium, `1280×800` desktop & `360×800` mobile):
+
+| View | Preview |
+|---|---|
+| **Assess** (Decision Ruler, Conformal Bounds, SHAP Waterfall, Recourse) | ![Assess View](docs/assets/web_assess.png) |
+| **What-If Simulator** (Debounced Side-by-Side Scenario Comparison) | ![What-If View](docs/assets/web_whatif.png) |
+| **Batch Studio** (CSV Validation, Filtering & Formula-Safe Export) | ![Batch View](docs/assets/web_batch.png) |
+| **Model Intelligence** (CV/Test Metrics, Calibration, IV/Scorecard, Fairness) | ![Model Intelligence View](docs/assets/web_model.png) |
+| **Monitoring & About** (PSI Drift Audit & Governance Limits) | ![Monitoring View](docs/assets/web_monitoring.png) |
+| **Mobile Responsive (`360px`)** | ![Mobile 360px View](docs/assets/web_mobile_360.png) |
+
+> Optional Streamlit legacy captures can also be saved using the steps in [docs/assets/README.md](docs/assets/README.md).
 
 ---
 
 ## REST API Documentation
 
-CreditWise exposes high-performance REST API endpoints for enterprise integration:
+CreditWise exposes high-performance REST API endpoints and same-origin web routes:
 
 | Endpoint | Method | Description |
 |---|---|---|
-| `GET /health` | GET | System readiness check, loaded model name, feature count |
-| `GET /version` | GET | Model name, version, training date, git SHA, dataset hash, and metrics |
+| `GET /` | GET | Static Showcase (`web/site/index.html`) |
+| `GET /app` | GET | React + TypeScript CreditWise Console (`web/app/dist/`) |
+| `GET /health` | GET | System readiness check, loaded model name, `is_demo_model` flag, feature count |
+| `GET /version` | GET | Model name, version, training date, git SHA, dataset hash, `is_demo_model`, metrics |
 | `GET /model/info` | GET | Model metadata, feature list, and risk thresholds |
 | `GET /model/performance` | GET | Model comparison metrics, calibration, and conformal results |
+| `GET /results/summary` | GET | Exported pipeline provenance & metrics (`web/shared/results.json`) |
+| `GET /decision/thresholds` | GET | Configured approve / manual-review probability cutoffs used by `/predict` |
+| `GET /monitoring/drift` | GET | Latest per-feature PSI values and `OK` / `WARNING` / `ALERT` status |
+| `GET /fairness/summary` | GET | Age-group fairness metrics and before/after Fairlearn `ThresholdOptimizer` |
+| `GET /scorecard/summary` | GET | Feature Information Value (IV) rankings and WoE scorecard bands |
+| `GET /examples` | GET | 3 illustrative applicant input presets (clearly labelled non-data examples) |
 | `POST /predict` | POST | Single applicant risk prediction & decision support |
 | `POST /predict/batch` | POST | Vectorized batch applicant inference (max 1,000 per request) |
 | `POST /explain` | POST | Local SHAP directional feature contribution breakdown |
@@ -193,9 +261,12 @@ CreditWise/
 │   └── README.md
 │
 ├── docker/
-│   └── entrypoint.sh            ← Container startup bootstrap + exec
+│   ├── entrypoint.sh            ← Container startup bootstrap + exec
+│   ├── start-api.sh             ← Uvicorn launch script (serves API + / + /app)
+│   └── start-ui.sh              ← Streamlit analyst console launch script
 │
 ├── docs/
+│   ├── assets/                  ← Captured desktop/mobile UI screenshots
 │   ├── ABLATIONS.md             ← Empirical ablation studies (Phases 2–4)
 │   ├── DATASHEET.md             ← Give Me Some Credit dataset datasheet
 │   └── MODEL_CARD.md            ← Champion model card & limitations
@@ -210,7 +281,8 @@ CreditWise/
 ├── reports/                     ← Generated figures & CSVs (.gitkeep tracked; outputs gitignored)
 │
 ├── src/                         ← Production Python backend & REST API
-│   ├── api.py                   ← FastAPI REST microservice
+│   ├── datasets/                ← Dataset configs & UCI German Credit loader
+│   ├── api.py                   ← FastAPI REST microservice + static UI routes
 │   ├── bootstrap.py             ← Production/dev startup model loader & verifier
 │   ├── calibration.py           ← Platt & Isotonic probability calibration
 │   ├── config.py                ← Central system configurations
@@ -221,6 +293,7 @@ CreditWise/
 │   ├── eda.py                   ← Exploratory data analysis & plots
 │   ├── evaluate.py              ← Model metrics & plot generation
 │   ├── explainability.py        ← SHAP global & local explainers
+│   ├── export_ui_data.py        ← Exports reports/ & metadata to web/shared/results.json
 │   ├── fairness.py              ← Subgroup demographic fairness
 │   ├── feature_engineering.py   ← 7 domain derived features
 │   ├── monitoring.py            ← SQLite prediction logging & PSI drift detection
@@ -230,10 +303,12 @@ CreditWise/
 │   ├── post_train_analysis.py   ← Calibration, SHAP & fairness pipeline
 │   ├── predict.py               ← Single & batch inference
 │   ├── preprocessing.py         ← scikit-learn Pipeline
+│   ├── promote.py               ← CLI to promote champion version in models/registry/
+│   ├── registry.py              ← Semantic versioned model registry helpers
 │   ├── scorecard.py             ← WoE/IV, points scorecard, PSI & monotonic XGBoost
 │   └── train.py                 ← Model training pipeline
 │
-├── tests/                       ← Automated test suite (74 tests, 85.90% coverage)
+├── tests/                       ← Automated test suite (86 tests, 85.83% src/ coverage)
 │   ├── test_api.py              ← REST API endpoint tests
 │   ├── test_core_coverage.py    ← Calibration, data, fairness, evaluate, EDA & post-train tests
 │   ├── test_datasets_and_registry.py ← German Credit & model registry/promotion tests
@@ -241,21 +316,38 @@ CreditWise/
 │   ├── test_fairness_and_decision.py ← Cost-threshold & fairness audit tests
 │   ├── test_monitoring_and_mlops.py  ← SQLite logging, PSI drift & Optuna/MLflow tests
 │   ├── test_new_features.py     ← Recourse, narrative & PDF tests
+│   ├── test_phase9b_api.py      ← Export UI data, governance endpoints & demo flag tests
 │   ├── test_pipeline.py         ← Pipeline & model unit tests
-│   └── test_scorecard.py        ← WoE/IV, PSI & monotonicity tests
+│   ├── test_scorecard.py        ← WoE/IV, PSI & monotonicity tests
+│   └── test_web_serving.py      ← Showcase/app serving & security header tests
+│
+├── web/                         ← Custom Console Web Surfaces
+│   ├── app/                     ← React + TypeScript Interactive Console (Vite + Vitest + E2E)
+│   ├── shared/                  ← Console CSS tokens, OpenAPI TS types/constraints & results.json
+│   └── site/                    ← Static Hallmark Showcase HTML/CSS/OG image
 │
 ├── conftest.py                  ← Pytest session fixture (synthetic CI models)
 ├── DEPLOYMENT_GUIDE.md          ← Step-by-step Render production deployment guide
-├── Dockerfile                   ← Multi-stage non-root Docker build with HEALTHCHECK
-├── docker-compose.yml           ← Multi-container orchestration with shared volumes
+├── DESIGN.md                    ← Locked Console design system specification
+├── Dockerfile                   ← Multi-stage Node + Python non-root build with HEALTHCHECK
+├── docker-compose.yml           ← Multi-container orchestration (Web+API 8000 & Streamlit 8501)
+├── eslint.config.js             ← ESLint configuration for web/app/src
 ├── .env.example                 ← Safe environment variable template
+├── FINAL_REPORT.md              ← Phase-by-phase verification ledger (Phases 1–9F)
 ├── LICENSE                      ← MIT License
 ├── MODEL_DEPLOYMENT_GUIDE.md    ← Model bundle packaging & SHA-256 verification guide
+├── package.json                 ← Frontend scripts (dev, build, lint, typecheck, test, test:e2e)
+├── playwright.config.ts         ← Playwright end-to-end test configuration
+├── PRODUCT.md                   ← Product framing & audience specification
+├── pyproject.toml               ← Ruff, Pytest, Coverage & Mypy configuration
 ├── README.md                    ← Project overview & quick start
-├── render.yaml                  ← Render free-tier Docker Blueprint
+├── render.yaml                  ← Render Blueprint (creditwise-api & creditwise-analyst)
 ├── requirements.txt             ← Runtime Python dependencies
-├── requirements-dev.txt         ← Dev/CI dependencies (ruff, pytest-cov, locust)
-└── RESULTS_SUMMARY.md           ← Resume-safe verified results summary
+├── requirements-dev.txt         ← Dev/CI dependencies (ruff, pytest-cov, locust, mypy)
+├── RESULTS_SUMMARY.md           ← Resume-safe verified results summary
+├── REVIEW.md                    ← Phase 9E critique, audit, harden, polish & security review
+├── tsconfig.json                ← TypeScript compiler configuration
+└── vite.config.ts               ← Vite configuration (/app/ base & dev API proxy)
 ```
 
 ---
@@ -365,17 +457,17 @@ Measured locally with **Locust 2.48.0** (20 concurrent users, 15s headless run a
 | **Aggregated** | **410** | **0 (0.00%)** | **34.63 req/s** | **160 ms** | **500 ms** |
 
 ### 4. Containerization & Free-Tier Deployment
-- **Docker**: Multi-stage, non-root (`creditwise` user) `Dockerfile` with `docker/entrypoint.sh` (`python -m src.bootstrap`), adaptive `HEALTHCHECK`, and shared `./models` & `./reports` volumes in `docker-compose.yml`.
+- **Docker**: Multi-stage Node + Python non-root (`creditwise` user) `Dockerfile` with `docker/entrypoint.sh` (`python -m src.bootstrap`), `docker/start-api.sh` / `docker/start-ui.sh`, `HEALTHCHECK` on `/health`, and shared `./models` & `./reports` volumes in `docker-compose.yml` (`creditwise-web` on `8000` + `streamlit-analyst` on `8501`).
 - **Clean-Clone Bootstrapping & Production Safety**:
   - `models/.gitkeep` and `reports/.gitkeep` keep empty directories in git so `docker build` succeeds from a clean clone.
   - At container startup, `python -m src.bootstrap` checks `CREDITWISE_ENV`:
     - In `production` (`CREDITWISE_ENV=production`), real trained artefacts (`best_model.joblib`, `preprocessing_pipeline.joblib`, `feature_list.json`, `model_metadata.json`) are required and verified via smoke inference; synthetic fallback is forbidden.
-    - In `development`, a lightweight synthetic fallback model is generated if no trained artefacts exist.
+    - In `development`, a lightweight synthetic fallback model is generated if no trained artefacts exist and `is_demo_model` triggers a visible console notice.
 - **Shipping Real Trained Artefacts (Recommended)**:
-  1. Run `python -m src.package_bundle` locally to build a compact `3.14 MB` ZIP (excluding intermediate `all_models.joblib`) and print `CREDITWISE_MODEL_SHA256`.
+  1. Run `python -m src.package_bundle` locally to build a compact ZIP (excluding intermediate `all_models.joblib`) and print `CREDITWISE_MODEL_SHA256`.
   2. Attach `dist/creditwise_model_bundle.zip` to a GitHub Release and configure `CREDITWISE_MODEL_URL` + `CREDITWISE_MODEL_SHA256` on Render. See [MODEL_DEPLOYMENT_GUIDE.md](MODEL_DEPLOYMENT_GUIDE.md).
-- **Render Blueprint Deployment**: See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) and `render.yaml` (`creditwise-ui` on `/_stcore/health` and `creditwise-api` on `/health`, dynamic `$PORT`, `/tmp/monitoring.db` ephemeral storage).
-- **CI/CD**: `.github/workflows/docker.yml` builds the image from a clean checkout, starts the API, verifies `/health` and `/predict` (`HTTP 200`, `risk_probability` in `[0, 1]`), and pushes to `ghcr.io` on `v*` tags.
+- **Render Blueprint Deployment**: See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) and `render.yaml` (`creditwise-api` on `/health` serving `/`, `/app`, and API endpoints, plus `creditwise-analyst` on `/_stcore/health`, dynamic `$PORT`, `/tmp/monitoring.db` ephemeral storage).
+- **CI/CD**: `.github/workflows/docker.yml` builds the image from a clean checkout, starts the API on port `8000`, verifies `/health`, `/`, `/app`, and `/predict` (`HTTP 200`, `probability` in `[0, 1]`), and pushes to `ghcr.io` on `v*` tags.
 
 ---
 

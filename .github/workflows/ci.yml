@@ -52,3 +52,31 @@ jobs:
       with:
         name: coverage-report-${{ matrix.python-version }}
         path: coverage.xml
+
+  web-lint-build-test:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout Code Repository
+      uses: actions/checkout@v4
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+        cache: "npm"
+
+    - name: Install Frontend Dependencies
+      run: npm ci
+
+    - name: Lint Web Console
+      run: npm run lint
+
+    - name: Typecheck Web Console
+      run: npm run typecheck
+
+    - name: Build Web Console
+      run: npm run build
+
+    - name: Test Web Console
+      run: npm run test

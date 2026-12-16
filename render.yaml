@@ -23,7 +23,7 @@ services:
         sync: false
 
   - type: web
-    name: creditwise-ui
+    name: creditwise-analyst
     runtime: docker
     plan: free
     dockerfilePath: ./Dockerfile

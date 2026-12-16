@@ -17,6 +17,11 @@ env/
 *.zip
 dist/
 build/
+node_modules/
+web/app/dist/
+web/app/.vite/
+test-results/
+playwright-report/
 mlruns/
 mlflow.db
 *.db

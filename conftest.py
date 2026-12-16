@@ -19,20 +19,26 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 _TEMP_MODELS_DIR: Path | None = None
+_TEMP_REPORTS_DIR: Path | None = None
 
 
 def pytest_configure(config) -> None:
-    """Point CREDITWISE_MODELS_DIR to a fresh temp directory before test collection."""
-    global _TEMP_MODELS_DIR
+    """Point CREDITWISE_MODELS_DIR and CREDITWISE_REPORTS_DIR to fresh temp directories before collection."""
+    global _TEMP_MODELS_DIR, _TEMP_REPORTS_DIR
     if "CREDITWISE_MODELS_DIR" not in os.environ:
         _TEMP_MODELS_DIR = Path(tempfile.mkdtemp(prefix="creditwise_test_models_"))
         os.environ["CREDITWISE_MODELS_DIR"] = str(_TEMP_MODELS_DIR)
+    if "CREDITWISE_REPORTS_DIR" not in os.environ:
+        _TEMP_REPORTS_DIR = Path(tempfile.mkdtemp(prefix="creditwise_test_reports_"))
+        os.environ["CREDITWISE_REPORTS_DIR"] = str(_TEMP_REPORTS_DIR)
 
 
 def pytest_unconfigure(config) -> None:
-    """Clean up the temporary models directory after the test session."""
+    """Clean up temporary model and report directories after the test session."""
     if _TEMP_MODELS_DIR is not None and _TEMP_MODELS_DIR.exists():
         shutil.rmtree(_TEMP_MODELS_DIR, ignore_errors=True)
+    if _TEMP_REPORTS_DIR is not None and _TEMP_REPORTS_DIR.exists():
+        shutil.rmtree(_TEMP_REPORTS_DIR, ignore_errors=True)
 
 
 @pytest.fixture(scope="session", autouse=True)

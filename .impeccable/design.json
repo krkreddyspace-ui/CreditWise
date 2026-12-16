@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-16T10:55:00+05:30",
+  "title": "Design System: CreditWise",
+  "extensions": {
+    "colorMeta": {
+      "paper": { "role": "neutral", "displayName": "Graphite Ground", "canonical": "oklch(17% 0.008 250)", "tonalRamp": ["oklch(13.5% 0.007 250)", "oklch(17% 0.008 250)", "oklch(21% 0.009 250)", "oklch(31% 0.01 250)", "oklch(42% 0.012 250)", "oklch(71% 0.01 250)", "oklch(83% 0.008 250)", "oklch(95% 0.005 250)"] },
+      "accent": { "role": "primary", "displayName": "Operator Amber", "canonical": "oklch(82% 0.15 80)", "tonalRamp": ["oklch(18% 0.04 75)", "oklch(29% 0.05 80)", "oklch(52% 0.11 80)", "oklch(82% 0.15 80)", "oklch(90% 0.10 80)"] },
+      "cool": { "role": "secondary", "displayName": "Instrument Blue", "canonical": "oklch(77% 0.12 245)", "tonalRamp": ["oklch(22% 0.03 245)", "oklch(29% 0.05 245)", "oklch(55% 0.10 245)", "oklch(77% 0.12 245)", "oklch(88% 0.07 245)"] },
+      "ok": { "role": "status", "displayName": "Verified Ok", "canonical": "oklch(76% 0.15 150)", "tonalRamp": ["oklch(24.5% 0.03 150)", "oklch(52% 0.12 150)", "oklch(76% 0.15 150)"] },
+      "bad": { "role": "status", "displayName": "Alert Bad", "canonical": "oklch(70% 0.17 25)", "tonalRamp": ["oklch(24.5% 0.035 25)", "oklch(52% 0.14 25)", "oklch(70% 0.17 25)"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Showcase headlines at Host Grotesk 500." },
+      "body": { "displayName": "Body", "purpose": "Readable documentation, disclosures, and controls at Host Grotesk 400/500." },
+      "measured": { "displayName": "Measured", "purpose": "Tabular slashed-zero Atkinson Hyperlegible Mono strictly for readings, metrics, timestamps, and IDs." }
+    },
+    "shadows": [],
+    "motion": [
+      { "name": "dur-micro", "value": "120ms", "purpose": "Button press and border transitions." },
+      { "name": "dur-short", "value": "220ms", "purpose": "Hover, panel switch, and focus-unrelated UI transitions." },
+      { "name": "ease-out", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Arrivals and state changes." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "360px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "960px" },
+      { "name": "xl", "value": "1440px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Single filled operator action per screen using Operator Amber.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\">Run Assessment</button>",
+      "css": ".ds-btn-primary { background: var(--color-accent); color: var(--color-accent-ink); border: var(--rule-hair) solid var(--color-accent); border-radius: var(--radius-pill); padding: var(--space-sm) var(--space-md); font-family: var(--font-body); font-weight: 500; cursor: pointer; transition: opacity var(--dur-micro) var(--ease-out); } .ds-btn-primary:hover { opacity: 0.92; } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Outlined secondary control on raised graphite surface.",
+      "html": "<button type=\"button\" class=\"ds-btn-secondary\">Inspect API</button>",
+      "css": ".ds-btn-secondary { background: var(--color-paper-2); color: var(--color-ink); border: var(--rule-hair) solid var(--color-rule-2); border-radius: var(--radius-pill); padding: var(--space-sm) var(--space-md); font-family: var(--font-body); font-weight: 500; cursor: pointer; transition: background-color var(--dur-short) var(--ease-out); } .ds-btn-secondary:hover { background: var(--color-paper-3); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }"
+    },
+    {
+      "name": "Hairline Panel",
+      "kind": "card",
+      "refersTo": "panel-hairline",
+      "description": "Flat 1px bordered container on raised graphite without box-shadow.",
+      "html": "<section class=\"ds-panel\"><h3>Model Record</h3><p class=\"ds-measured\">ROC-AUC 0.8620</p></section>",
+      "css": ".ds-panel { background: var(--color-paper-2); color: var(--color-ink); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card); padding: var(--space-lg); box-shadow: none; } .ds-measured { font-family: var(--font-outlier); font-variant-numeric: tabular-nums slashed-zero; color: var(--color-cool); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Audited Lab Console",
+    "overview": "CreditWise looks and reads like an instrument kept by careful engineers: a cool-graphite ground stepped across three calibrated lightness layers, hairline panels bounded by 1px rules, Host Grotesk for human reading, and Atkinson Hyperlegible Mono strictly for measured model outputs.",
+    "keyCharacteristics": [
+      "Three graphite paper steps with cool 250deg undertone (paper-3, paper, paper-2).",
+      "Two-meaning accent split: amber for operator/person, cool blue for instrument/measured output.",
+      "Tablular, slashed-zero monospace reserved strictly for numeric measurements, IDs, and timestamps.",
+      "Flat hairline surfaces with zero drop shadows and instant high-contrast focus rings."
+    ],
+    "rules": [
+      { "name": "The Two-Signal Separation Rule", "body": "Amber belongs strictly to the human operator, primary action, and focus ring; cool blue belongs strictly to the ML instrument and measured readings.", "section": "colors" },
+      { "name": "The Restrained Accent Rule", "body": "Keep solid amber fills under 5% of any viewport so the primary action and active state remain unambiguous.", "section": "colors" },
+      { "name": "The No-Glow Rule", "body": "Never add blurred box shadows, colored glow halos, glass backdrops, or surface gradients.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do source all colors, font stacks, radii, spacing, and motion tokens from web/shared/tokens.css.",
+      "Do display verified metrics only from repository script outputs or live API responses, with clear units and sample context.",
+      "Do display APP_DISCLAIMER visibly on assessment surfaces and show a persistent synthetic-demo warning when is_synthetic_demo is true."
+    ],
+    "donts": [
+      "Don't put literal hex, RGB, or OKLCH colors or raw font-family strings in any CSS or TSX file outside web/shared/tokens.css.",
+      "Don't use tracked uppercase labels, eyebrow kickers above headings, nested cards inside cards, emoji icons, or gradient surfaces.",
+      "Don't invent placeholder metrics, testimonials, or partner logos when a result file is absent."
+    ]
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "name": "creditwise-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build:site": "node web/site/build.mjs",
+    "build": "npm run build:site && tsc --noEmit && vite build",
+    "test": "vitest run",
+    "lint": "eslint web/app/src",
+    "typecheck": "tsc --noEmit",
+    "gen:constraints": "python web/shared/generate_constraints.py",
+    "gen:types": "openapi-typescript http://127.0.0.1:8000/openapi.json -o web/shared/api-types.d.ts && python web/shared/generate_constraints.py",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.22.0",
+    "@playwright/test": "^1.66.0",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.2.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "eslint": "^9.22.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "jsdom": "^26.0.0",
+    "openapi-typescript": "^7.6.1",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.26.1",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.9"
+  }
+}

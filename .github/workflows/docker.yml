@@ -35,18 +35,19 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Run API container and smoke test /health and /predict
+      - name: Run container and smoke test /, /app, /health, and /predict
         run: |
-          docker run -d --rm --name cw-smoke -p 8000:8000 creditwise:smoke \
-            uvicorn src.api:app --host 0.0.0.0 --port 8000
+          docker run -d --rm --name cw-smoke -e PORT=8000 -p 8000:8000 creditwise:smoke
           trap 'docker stop cw-smoke || true' EXIT
 
-          for i in $(seq 1 30); do
+          for i in $(seq 1 45); do
             if curl -sf http://localhost:8000/health; then break; fi
             sleep 2
           done
 
-          curl -sf http://localhost:8000/health | grep -q '"status":"ok"'
+          curl -sf http://localhost:8000/health | grep -q '"status":"healthy"'
+          curl -sf -H 'Accept: text/html' http://localhost:8000/ | grep -q 'CreditWise'
+          curl -sf http://localhost:8000/app | grep -q 'CreditWise'
 
           RESP=$(curl -sS -w "\n%{http_code}" -X POST http://localhost:8000/predict \
             -H "Content-Type: application/json" \
@@ -55,7 +56,7 @@ jobs:
           BODY=$(printf '%s\n' "$RESP" | sed '$d')
           echo "POST /predict status=$STATUS body=$BODY"
           test "$STATUS" = "200"
-          python -c "import json, sys; d = json.loads(sys.argv[1]); p = d['risk_probability']; assert 0.0 <= p <= 1.0, p; print('Verified risk_probability =', p)" "$BODY"
+          python -c "import json, sys; d = json.loads(sys.argv[1]); p = d['probability']; assert 0.0 <= p <= 1.0, p; print('Verified probability =', p)" "$BODY"
 
       - name: Log in to GitHub Container Registry (on tags)
         if: startsWith(github.ref, 'refs/tags/v')
