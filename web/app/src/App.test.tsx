@@ -1,13 +1,60 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("CreditWise Console shell", () => {
+  it("opens the sample overview and filters the explorer without logging scores", async () => {
+    window.history.replaceState(null, "", "/app");
+    const fetchMock = vi.fn(async (url: string) => {
+      const predictions = Array.from({ length: 250 }, (_, index) => index === 0
+        ? { probability: .8, risk_category: "High Risk" }
+        : { probability: .1, risk_category: "Low Risk" });
+      return new Response(JSON.stringify(url.startsWith("/predict/batch") ? { predictions } : {}));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+    expect(screen.getByRole("heading", { name: "Portfolio overview" })).toBeInTheDocument();
+    const chart = await screen.findByRole("slider");
+    expect(fetchMock.mock.calls.some(([url]) => url === "/predict/batch?simulation=true")).toBe(true);
+    fireEvent.keyDown(chart, { key: "End" });
+    expect(chart).toHaveAttribute("aria-valuenow", "9");
+    fireEvent.click(screen.getByRole("button", { name: /High Risk/ }));
+    expect(screen.getByText("CW-001")).toBeInTheDocument();
+    expect(screen.queryByText("CW-002")).toBeNull();
+  });
+
+  it("shows the clipped width and clears the score and dossier on edit", async () => {
+    const responses: Record<string, unknown> = {
+      "/health": { status: "healthy", is_demo_model: true },
+      "/version": { model_name: "Demo", is_demo_model: true },
+      "/examples": { presets: [] },
+      "/predict": { probability: 0.1, probability_percentage: 10, risk_category: "Low Risk" },
+      "/conformal": {
+        lower_bound: 0, upper_bound: 0.6, lower_bound_pct: 0, upper_bound_pct: 60,
+        interval_width: 0.6, margin_of_error: 0.5, confidence_percentage: 95,
+      },
+    };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+      new Response(JSON.stringify(responses[url] ?? {}), { status: url in responses ? 200 : 404 }),
+    ));
+    window.history.replaceState(null, "", "#/assess");
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Run risk assessment/i }));
+    expect(await screen.findByText(/width 60\.0%/)).toBeInTheDocument();
+    expect(screen.getByTestId("assess-prob")).toHaveTextContent("10.00%");
+    expect(screen.getByText("Download dossier PDF")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/age.*years/i), { target: { value: "53" } });
+    expect(sessionStorage.getItem("creditwise.session_profile.v1")).toBeNull();
+    expect(screen.queryByTestId("assess-prob")).toBeNull();
+    expect(screen.queryByText("Download dossier PDF")).toBeNull();
+  });
+
   it("renders navigation rail, runtime version pill, demo notice, and Assess view", async () => {
     vi.stubGlobal(
       "fetch",
@@ -70,6 +117,7 @@ describe("CreditWise Console shell", () => {
       }),
     );
 
+    window.history.replaceState(null, "", "#/assess");
     render(<App />);
 
     expect(

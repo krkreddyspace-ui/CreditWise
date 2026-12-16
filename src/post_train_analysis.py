@@ -32,6 +32,7 @@ from src.config import (
     MODELS_DIR,
     PREPROCESSING_PIPELINE_FILE,
     RANDOM_SEED,
+    REFERENCE_STATS_FILE,
     RESULTS_DIR,
     RISK_THRESHOLDS,
     TARGET_COLUMN,
@@ -93,6 +94,10 @@ def run_post_train_analysis() -> None:
         stratify=y_train_full,
     )
 
+    # Freeze the probability predictor before scoring the conformal holdout.
+    X_cal, X_conf, y_cal, y_conf = train_test_split(
+        X_cal, y_cal, test_size=0.5, random_state=RANDOM_SEED, stratify=y_cal
+    )
     pipeline = joblib.load(PREPROCESSING_PIPELINE_FILE)
     model = joblib.load(BEST_MODEL_FILE)
 
@@ -161,11 +166,11 @@ def run_post_train_analysis() -> None:
     )
 
     if cal_results["calibration_applied"]:
-        save_calibrated_model(final_model)
+        save_calibrated_model(final_model, path=CALIBRATED_MODEL_FILE)
         logger.info(
-            "Calibrated model saved (%s, Brier improved by %.4f).",
+            "Calibrated model saved (%s, CV Brier gain %.4f).",
             cal_results["best_method"],
-            cal_results["improvement"],
+            cal_results["cv_brier_gain"],
         )
     else:
         if CALIBRATED_MODEL_FILE.exists():
@@ -184,13 +189,14 @@ def run_post_train_analysis() -> None:
     y_prob_test = final_model.predict_proba(X_test_tf)[:, 1]
     compare_thresholds_on_test(y_test.values, y_prob_test, opt_ta, opt_td)
 
-    conf_quantiles = calibrate_conformal_quantiles(y_cal.values, y_prob_cal, confidence_levels=(0.90, 0.95))
+    y_prob_conf = final_model.predict_proba(pipeline.transform(X_conf))[:, 1]
+    conf_quantiles = calibrate_conformal_quantiles(y_conf.values, y_prob_conf)
     conf_coverage = evaluate_conformal_coverage(y_test.values, y_prob_test, conf_quantiles)
     save_conformal_quantiles(
         conf_quantiles,
         conf_coverage,
         CONFORMAL_QUANTILES_FILE,
-        cal_sample_size=len(X_cal),
+        cal_sample_size=len(X_conf),
         test_sample_size=len(X_test),
     )
     logger.info("Split-conformal quantiles: %s | Test coverage: %s", conf_quantiles, conf_coverage)
@@ -264,6 +270,31 @@ def run_post_train_analysis() -> None:
         age_test,
         threshold=consistent_thresh,
     )
+
+    if meta.get("model_version"):
+        from src.monitoring import save_reference
+
+        save_reference(X_train, final_model.predict_proba(X_train_tf)[:, 1], REFERENCE_STATS_FILE)
+        from shutil import copyfile
+
+        from src.registry import get_champion_pointer, promote_version, register_model_version
+
+        version = meta["model_version"]
+        version_dir = register_model_version(
+            version=version,
+            model=model,
+            calibrated_model=final_model if cal_results["calibration_applied"] else None,
+            pipeline=pipeline,
+            feature_names=feature_names,
+            metadata=meta,
+            metrics=meta.get("all_metrics", []),
+            make_champion=False,
+        )
+        for report in (CALIBRATION_RESULTS_FILE, CONFORMAL_QUANTILES_FILE, REFERENCE_STATS_FILE):
+            copyfile(report, version_dir / report.name)
+        current = (get_champion_pointer() or {}).get("champion_version")
+        if current in (None, version, f"{version}-raw"):
+            promote_version(version)
 
     logger.info("Post-training analysis complete.")
 

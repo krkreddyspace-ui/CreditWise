@@ -142,7 +142,7 @@ export function ModelView() {
         <div>
           <h1>Model Intelligence &amp; Audit</h1>
           <p className="screen-lead">
-            Evaluated on the isolated test holdout after 5-fold stratified CV model selection.
+            Benchmark results come from a saved evaluation.
             {results?.results_note ? ` ${results.results_note}` : ""}
           </p>
         </div>
@@ -242,7 +242,7 @@ export function ModelView() {
           {modelComparisonRows.length > 0 ? (
             <div className="table-scroll">
               <table className="data-table">
-                <caption className="sr-only">Model cross-validation and isolated test comparison</caption>
+                <caption>{blocks?.model_comparison?.rows ? "Saved benchmark" : "Runtime model metrics"}</caption>
                 <thead>
                   <tr>
                     <th scope="col">Model</th>
@@ -258,7 +258,7 @@ export function ModelView() {
                 <tbody>
                   {modelComparisonRows.map((row, idx) => (
                     <tr key={idx}>
-                      <td>{safeCell(row.Model ?? row.model_name)}</td>
+                      <td>{safeCell(row.Model ?? row.model_name ?? row.model)}</td>
                       <td className="measured">{safeCell(row["CV ROC-AUC"])}</td>
                       <td className="measured">{safeCell(row["ROC-AUC"] ?? row.roc_auc)}</td>
                       <td className="measured">{safeCell(row["ROC-AUC 95% CI"])}</td>
@@ -282,6 +282,8 @@ export function ModelView() {
       ) : tab === "calibration" ? (
         <section className="panel" role="tabpanel" aria-label="Calibration and conformal coverage">
           <h2>Probability calibration &amp; split-conformal coverage</h2>
+          <p>Calibration source: {blocks?.calibration?.summary ? "saved benchmark" : "runtime report"}.
+            {" "}Coverage source: {blocks?.conformal ? "saved benchmark" : "runtime report"}.</p>
           {typeof calSummary.conclusion === "string" ? (
             <p className="muted-text">{calSummary.conclusion}</p>
           ) : null}

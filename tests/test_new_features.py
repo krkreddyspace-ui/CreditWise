@@ -197,7 +197,7 @@ def test_api_pdf_dossier_endpoint():
     assert resp.content.startswith(b"%PDF")
 
 
-def test_api_conformal_endpoint():
+def test_api_conformal_endpoint(monkeypatch, tmp_path):
     payload = {
         "RevolvingUtilizationOfUnsecuredLines": 0.25,
         "age": 40,
@@ -215,6 +215,39 @@ def test_api_conformal_endpoint():
     data = resp.json()
     assert 0.0 <= data["lower_bound"] <= data["point_probability"] <= data["upper_bound"] <= 1.0
     assert data["confidence_percentage"] == 95.0
+    assert client.post("/conformal?confidence_level=0.99", json=payload).status_code == 400
+    monkeypatch.setattr("src.api.CONFORMAL_QUANTILES_FILE", tmp_path / "missing.json")
+    assert client.post("/conformal", json=payload).status_code == 503
+
+
+def test_simulations_do_not_enter_monitoring(monkeypatch):
+    logged = []
+    monkeypatch.setattr("src.api.log_prediction", lambda *args, **kwargs: logged.append(args))
+    payload = client.get("/examples").json()["presets"][0]["profile"]
+    simulated = client.post("/predict?simulation=true", json=payload)
+    assert simulated.status_code == 200
+    assert not logged
+    actual = client.post("/predict", json=payload)
+    assert actual.json() == simulated.json()
+    assert len(logged) == 1
+
+    monkeypatch.setattr("src.api.log_predictions_batch", lambda *args, **kwargs: logged.append(args))
+    batch = {"applicants": [payload]}
+    preview = client.post("/predict/batch?simulation=true", json=batch)
+    assert preview.status_code == 200
+    assert len(logged) == 1
+    assert client.post("/predict/batch", json=batch).json() == preview.json()
+    assert len(logged) == 2
+
+
+def test_conformal_rank_and_clipped_width():
+    import numpy as np
+
+    from src.conformal import calculate_conformal_interval, calibrate_conformal_quantiles
+
+    q = calibrate_conformal_quantiles(np.zeros(19), np.arange(19) / 20)
+    assert q == {"90": 0.85, "95": 0.9}
+    assert calculate_conformal_interval(0.1, custom_quantile=0.5)["interval_width"] == 0.6
 
 
 def test_conformal_empirical_coverage_nominal():
@@ -286,7 +319,8 @@ def test_api_model_info_and_performance():
     resp_perf = client.get("/model/performance")
     assert resp_perf.status_code == 200
     perf = resp_perf.json()
-    assert len(perf["models"]) == 4
+    assert [row["model"] for row in perf["models"]] == ["XGBoost"]
+    assert perf["is_demo_model"] is True
     assert "calibration" in perf
     assert "conformal" in perf
 

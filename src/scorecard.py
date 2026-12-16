@@ -24,12 +24,13 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from sklearn.base import clone
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
+from sklearn.pipeline import make_pipeline
 from xgboost import XGBClassifier
 
 from src.config import (
-    BEST_MODEL_FILE,
     CALIBRATION_SIZE,
     CV_FOLDS,
     FIGURES_DIR,
@@ -378,7 +379,7 @@ def run_scorecard_and_monotonic_analysis() -> None:
 
     # 2. Monotonic vs Unconstrained XGBoost comparison
     pipeline = joblib.load(PREPROCESSING_PIPELINE_FILE)
-    unconstrained = joblib.load(BEST_MODEL_FILE)
+    # The overall champion may be a different algorithm or use tuned parameters.
 
     X_train_tf = pipeline.transform(X_train)
     X_test_tf = pipeline.transform(X_test)
@@ -396,24 +397,20 @@ def run_scorecard_and_monotonic_analysis() -> None:
     )
 
     cv = StratifiedKFold(n_splits=CV_FOLDS, shuffle=True, random_state=RANDOM_SEED)
+    unconstrained = clone(constrained).set_params(monotone_constraints=None)
     cv_unc = cross_val_score(
-        XGBClassifier(
-            n_estimators=200,
-            max_depth=5,
-            learning_rate=0.1,
-            scale_pos_weight=1,
-            eval_metric="logloss",
-            random_state=RANDOM_SEED,
-            verbosity=0,
-        ),
-        X_train_tf,
+        make_pipeline(pipeline, unconstrained),
+        X_train,
         y_train.values,
         cv=cv,
         scoring="roc_auc",
         n_jobs=-1,
     )
-    cv_con = cross_val_score(constrained, X_train_tf, y_train.values, cv=cv, scoring="roc_auc", n_jobs=-1)
+    cv_con = cross_val_score(
+        make_pipeline(pipeline, constrained), X_train, y_train.values, cv=cv, scoring="roc_auc", n_jobs=-1
+    )
 
+    unconstrained.fit(X_train_tf, y_train.values)
     constrained.fit(X_train_tf, y_train.values)
     joblib.dump(constrained, MONOTONIC_MODEL_FILE)
 

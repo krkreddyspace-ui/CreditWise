@@ -122,7 +122,7 @@ export function AssessView({
       setRecoursePart({ status: "loading", data: null, error: null });
 
       const captureErr = (err: unknown): ApiClientError | null => {
-        if (isAbortError(err)) return null;
+        if (controller.signal.aborted || isAbortError(err)) return null;
         if (err instanceof ApiClientError) {
           if (err.kind === "rate_limit" && err.retryAfterSeconds) {
             startCountdown(err.retryAfterSeconds);
@@ -216,7 +216,20 @@ export function AssessView({
     [startCountdown],
   );
 
+  const clearAssessment = () => {
+    activeRunRef.current?.abort();
+    setLastAssessedProfile(null);
+    setPredictPart(initPart());
+    setConformalPart(initPart());
+    setExplainPart(initPart());
+    setNarrativePart(initPart());
+    setRecoursePart(initPart());
+    setAppliedDefaults([]);
+    setPdfError(null);
+  };
+
   const handleFieldInput = (key: ApplicantFieldKey, value: string) => {
+    clearAssessment();
     setActivePresetId(null);
     const nextDraft = { ...draft, [key]: value };
     onDraftChange(nextDraft);
@@ -251,12 +264,14 @@ export function AssessView({
   };
 
   const handleApplyPreset = (preset: ExampleApplicantPreset) => {
+    clearAssessment();
     setActivePresetId(preset.id);
     onLoadProfile(preset.profile);
     setFieldErrors({});
   };
 
   const handleResetDefaults = () => {
+    clearAssessment();
     setActivePresetId(null);
     onLoadProfile(DEFAULT_PROFILE);
     setFieldErrors({});
@@ -267,7 +282,9 @@ export function AssessView({
     setPdfBusy(true);
     setPdfError(null);
     try {
+      const signal = activeRunRef.current?.signal;
       const blob = await api.downloadDossierPdf(lastAssessedProfile);
+      if (signal?.aborted) return;
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -347,11 +364,10 @@ export function AssessView({
         <div>
           <h1>Applicant Risk Assessment</h1>
           <p className="screen-lead">
-            Estimate 2-year serious delinquency probability with split-conformal bounds, local SHAP
-            attributions, deterministic narrative, and minimal-cost constrained recourse.
+            Estimate the chance of serious delinquency within two years and explore the factors behind it.
           </p>
         </div>
-        {lastAssessedProfile ? (
+        {lastAssessedProfile && predictPart.status === "success" ? (
           <button
             type="button"
             className="btn btn--secondary"
@@ -377,13 +393,13 @@ export function AssessView({
         <section className="panel" aria-labelledby="form-heading">
           <div className="panel-header-row">
             <h2 id="form-heading">Applicant inputs</h2>
-            <span className="muted-inline">Validated against OpenAPI bounds</span>
+
           </div>
 
           <div className="preset-block" aria-label="Illustrative input presets">
             <div className="preset-block__head">
-              <span className="preset-block__title">Illustrative inputs</span>
-              <span className="chip chip--cool">Illustrative input</span>
+              <span className="preset-block__title">Try a sample profile</span>
+              <span className="chip chip--cool">Simulated</span>
             </div>
             {presetsLoading ? (
               <div className="preset-skeleton" aria-busy="true" aria-label="Loading presets">
@@ -493,9 +509,9 @@ export function AssessView({
 
           {!hasStarted ? (
             <EmptyState
-              heading="Ready to evaluate an applicant profile"
-              whatAppearsHere="Submitting the form runs /predict, /conformal, /explain, /narrative, and /recourse in parallel and renders each panel progressively."
-              whyItMatters="You can inspect both the calibrated point probability and its conformal interval on the decision threshold ruler before inspecting SHAP attribution or counterfactual recourse."
+              heading="Ready to assess"
+              whatAppearsHere="Choose a sample or enter applicant details to see the estimated risk, prediction interval, and key factors."
+              whyItMatters="Results appear here as each calculation finishes."
               action={
                 <button
                   type="button"
@@ -568,7 +584,7 @@ export function AssessView({
                         <span className="measured conformal-strip__val">
                           [{formatPctPoints(conformalPart.data.lower_bound_pct, 2)},{" "}
                           {formatPctPoints(conformalPart.data.upper_bound_pct, 2)}] · width{" "}
-                          {formatPctPoints(conformalPart.data.margin_of_error * 200, 1)}
+                          {formatPctPoints(conformalPart.data.interval_width * 100, 1)}
                         </span>
                       </div>
                     ) : null}

@@ -355,7 +355,9 @@ def explain_single(
         while type(model).__name__ == "FrozenEstimator" and hasattr(model, "estimator"):
             model = model.estimator
 
-        bg = background_sample if background_sample is not None else x_single
+        # The fitted StandardScaler centers each training feature on zero.
+        # Using the applicant as their own baseline would erase linear contributions.
+        bg = background_sample if background_sample is not None else np.zeros_like(x_single)
         explainer = build_explainer(model, bg, target_features)
     else:
         explainer = explainer_or_model

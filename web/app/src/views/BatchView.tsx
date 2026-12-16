@@ -47,12 +47,16 @@ export function BatchView() {
   const [page, setPage] = useState(1);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const busyRef = useRef(false);
   const rateLimit = useRateLimitCountdown();
 
-  const scoreValidRows = async (validRows: ApplicantProfile[]) => {
+  const scoreValidRows = async (validRows: ApplicantProfile[], simulation = false) => {
     setPhase("scoring");
     try {
-      const response = await api.predictBatch(validRows);
+      const response = await api.predictBatch(validRows, simulation);
+      if (response.predictions.length !== validRows.length) {
+        throw new Error("The server returned an incomplete set of predictions.");
+      }
       const merged: ScoredRow[] = validRows.map((applicant, idx) => ({
         rowIndex: idx + 1,
         applicant,
@@ -65,7 +69,7 @@ export function BatchView() {
         const parsedErr =
           err instanceof ApiClientError
             ? err
-            : new ApiClientError({ kind: "network", message: "Batch prediction failed." });
+            : new ApiClientError({ kind: "network", message: err instanceof Error ? err.message : "Batch prediction failed." });
         if (parsedErr.kind === "rate_limit" && parsedErr.retryAfterSeconds) {
           rateLimit.startCountdown(parsedErr.retryAfterSeconds);
         }
@@ -83,6 +87,7 @@ export function BatchView() {
     setScoredRows([]);
     setApiError(null);
     setPage(1);
+    setRiskFilter("ALL");
 
     const parsed = await parseAndValidateApplicantCsv(text, (done, total) => {
       setParseProgress({ done, total });
@@ -104,18 +109,34 @@ export function BatchView() {
   };
 
   const handleLoadPreloadedPortfolio = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setFileName("Preloaded illustrative portfolio (250 synthetic rows, seed=42)");
     setHeaderError(null);
     setRowErrors([]);
     setScoredRows([]);
     setApiError(null);
     setPage(1);
-    const sampleRows = buildPreloadedPortfolioRows(250);
-    await scoreValidRows(sampleRows);
+    setRiskFilter("ALL");
+    try {
+      const sampleRows = buildPreloadedPortfolioRows(250);
+      await scoreValidRows(sampleRows, true);
+    } finally {
+      busyRef.current = false;
+    }
   };
 
   const handleFile = async (file: File | undefined) => {
-    if (!file) return;
+    if (!file || busyRef.current) return;
+    busyRef.current = true;
+    setFileName(file.name);
+    setHeaderError(null);
+    setRowErrors([]);
+    setScoredRows([]);
+    setApiError(null);
+    setPhase("parsing");
+    setParseProgress({ done: 0, total: 0 });
+    try {
     const isCsvName = file.name.toLowerCase().endsWith(".csv");
     const isCsvMime =
       file.type === "" ||
@@ -124,14 +145,22 @@ export function BatchView() {
       file.type === "application/vnd.ms-excel";
     if (!isCsvName && !isCsvMime) {
       setHeaderError("Unsupported file type. Upload a UTF-8 .csv file.");
+      setPhase("idle");
       return;
     }
     if (file.size > MAX_CSV_BYTES) {
       setHeaderError("Selected CSV exceeds the 2 MB upload limit.");
+      setPhase("idle");
       return;
     }
     const text = await file.text();
     await processCsvText(file.name, text);
+    } catch {
+      setHeaderError("Unable to read or validate this file. Please try again.");
+      setPhase("idle");
+    } finally {
+      busyRef.current = false;
+    }
   };
 
   const handleDownloadTemplate = () => {
@@ -247,7 +276,7 @@ export function BatchView() {
           className={`dropzone ${dragActive ? "dropzone--active" : ""}`}
           onDragOver={(e) => {
             e.preventDefault();
-            setDragActive(true);
+            if (!busyRef.current) setDragActive(true);
           }}
           onDragLeave={() => setDragActive(false)}
           onDrop={(e) => {
@@ -269,11 +298,17 @@ export function BatchView() {
             type="file"
             accept=".csv,text/csv"
             className="sr-only"
-            onChange={(e) => void handleFile(e.target.files?.[0])}
+            disabled={phase === "parsing" || phase === "scoring"}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              void handleFile(file);
+            }}
           />
           <button
             type="button"
             className="btn btn--secondary"
+            disabled={phase === "parsing" || phase === "scoring"}
             onClick={() => fileInputRef.current?.click()}
           >
             Select CSV file

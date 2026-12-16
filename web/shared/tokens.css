@@ -2,25 +2,19 @@
 /* Single source of truth for CreditWise showcase (web/site) and operator app (web/app) */
 
 :root {
-  /* Paper & Ground — graphite in three lightness steps (hue 250) */
-  --color-paper: oklch(17% 0.008 250);
-  --color-paper-2: oklch(21% 0.009 250);
-  --color-paper-3: oklch(13.5% 0.007 250);
-
-  /* Ink */
-  --color-ink: oklch(95% 0.005 250);
-  --color-ink-2: oklch(83% 0.008 250);
-  --color-muted: oklch(71% 0.01 250);
-
-  /* Hairlines */
-  --color-rule: oklch(31% 0.01 250);
-  --color-rule-2: oklch(42% 0.012 250);
-
-  /* Person / Operator / Primary Action — amber */
-  --color-accent: oklch(82% 0.15 80);
-  --color-accent-ink: oklch(18% 0.04 75);
-  --color-accent-soft: oklch(29% 0.05 80);
-  --color-focus: oklch(82% 0.15 80);
+  color-scheme: dark;
+  --color-paper: #0c0d13;
+  --color-paper-2: #15161f;
+  --color-paper-3: #101119;
+  --color-ink: #f6f5ff;
+  --color-ink-2: #cacbdc;
+  --color-muted: #a0a1b7;
+  --color-rule: #2a2b39;
+  --color-rule-2: #414355;
+  --color-accent: #bba6ff;
+  --color-accent-ink: #19112f;
+  --color-accent-soft: #2a2343;
+  --color-focus: #c2adff;
   --color-selection: color-mix(in oklab, var(--color-accent) 25%, transparent);
 
   /* Instrument / Measured Reading / Version — cool blue */
@@ -56,8 +50,8 @@
 
   /* Radii & Hairlines */
   --radius-chip: 4px;
-  --radius-pill: 6px;
-  --radius-card: 10px;
+  --radius-pill: 9px;
+  --radius-card: 16px;
   --rule-hair: 1px;
   --shadow-card: none;
 
@@ -98,4 +92,65 @@
   --z-modal: 400;
   --z-toast: 500;
   --z-tooltip: 600;
+}
+
+.brand-mark::before, .wordmark::before {
+  content: "";
+  background: url("./mark.svg") center/contain no-repeat;
+  width: 34px;
+  height: 32px;
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 9px;
+}
+
+.silk, .hero-band {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 85% 50%, #312055, transparent 62%), #19172c;
+}
+
+.silk::before, .hero-band::before {
+  content: "";
+  position: absolute;
+  inset: -9% -3% -9% 22%;
+  background: url("./silk.svg") center/100% 100% no-repeat;
+  pointer-events: none;
+  z-index: -1;
+  animation: drift 11s ease-in-out infinite alternate;
+}
+
+@keyframes drift {
+  to { transform: translate3d(2%, 4%, 0) scale(1.06); }
+}
+
+@media (pointer: fine) {
+  body {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M2 2L21 13L12 14L7 22Z' fill='%23cbbaff' stroke='%23131022' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") 2 2, auto;
+  }
+  button:enabled, select:enabled, summary, input[type=checkbox] { cursor: pointer; }
+  input[type=range]:enabled { cursor: grab; }
+  input[type=range]:active { cursor: grabbing; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  body .btn {
+    transition: transform .24s var(--ease-out), box-shadow .25s, border-color .2s, background-color .2s;
+  }
+  .btn:hover:not(:disabled) { transform: translateY(-2px); }
+  .btn--primary:hover:not(:disabled) { box-shadow: 0 5px 22px #9163ff40; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .console-main, .analytics, .hero-copy, .hero-stat-panel {
+    animation: appear .5s var(--ease-out);
+  }
+  @keyframes appear { from { opacity: 0; transform: translateY(10px); } }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }

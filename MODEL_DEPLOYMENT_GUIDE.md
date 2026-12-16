@@ -16,14 +16,13 @@ GitHub ignores raw datasets (`data/raw/`) and binary model artefacts (`models/*.
 
 ### Optional Runtime & Dashboard Artefacts (Included in Bundle)
 - `calibrated_model.joblib` (if post-hoc calibration was selected)
-- `shap_background.joblib` (~14 KB — SHAP background sample)
-- `reference_distribution.joblib` (~685 KB — 5,000-row PSI drift reference)
+- `reference_distribution.json` (validated aggregate counts for PSI drift monitoring)
 - `scorecard.joblib` (~9 KB — WoE/IV `CreditScorecard`)
 - `monotonic_xgboost.joblib` (~425 KB — monotonic-constrained XGBoost)
 - `calibration_results.json`, `conformal_quantiles.json`
-- `reports/results/*.csv` and `reports/figures/*.png` (precomputed plots & metrics for Overview, Model Intelligence, Explainability, Fairness)
+- Selected aggregate evaluation CSVs, fairness summary JSON and plots listed in `src/package_bundle.py`.
 
-> **Excluded automatically**: `all_models.joblib` (~149 MB) and `monitoring.db` are intentionally omitted so the production bundle stays **under ~5 MB** and boots cleanly within Render's free-tier 512 MB RAM budget.
+> The packager excludes legacy row-level drift references, SHAP samples, individual SHAP plots, monitoring databases and unlisted reports. Docker builds exclude local models and reports. Review the bundle and dataset redistribution terms before sharing. Use a trusted HTTPS source and supply the SHA-256 from the build separately. Both are required for downloads.
 
 ---
 

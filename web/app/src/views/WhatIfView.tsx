@@ -49,9 +49,11 @@ export function WhatIfView({ draft, onDraftChange }: WhatIfViewProps) {
 
   const [thresholds, setThresholds] = useState<DecisionThresholdsResponse | null>(null);
   const [baselineResult, setBaselineResult] = useState<SinglePredictionResponse | null>(null);
-  const [modifiedResult, setModifiedResult] = useState<SinglePredictionResponse | null>(null);
+  const [scoredScenario, setScoredScenario] = useState<{
+    draft: ApplicantDraft;
+    result: SinglePredictionResponse;
+  } | null>(null);
   const [loadingBaseline, setLoadingBaseline] = useState(true);
-  const [loadingModified, setLoadingModified] = useState(false);
   const [error, setError] = useState<ApiClientError | null>(null);
 
   const { remainingSeconds, startCountdown } = useRateLimitCountdown();
@@ -62,13 +64,12 @@ export function WhatIfView({ draft, onDraftChange }: WhatIfViewProps) {
     setLoadingBaseline(true);
     setError(null);
     Promise.all([
-      api.predict(baselineProfile, controller.signal),
+      api.simulate(baselineProfile, controller.signal),
       api.getThresholds(controller.signal).catch(() => null),
     ])
       .then(([pred, thr]) => {
         if (controller.signal.aborted) return;
         setBaselineResult(pred);
-        setModifiedResult(pred);
         if (thr) setThresholds(thr);
         setLoadingBaseline(false);
       })
@@ -94,30 +95,23 @@ export function WhatIfView({ draft, onDraftChange }: WhatIfViewProps) {
   // Debounced modified prediction cancelling any prior in-flight request
   useEffect(() => {
     const { profile } = validateAndBuildProfile(draft);
-    if (!profile) return;
+    if (!profile || !baselineResult) return;
 
-    // Skip if baseline hasn't resolved yet
     const isIdentical = APPLICANT_FIELD_ORDER.every((k) => profile[k] === baselineProfile[k]);
-    if (isIdentical && baselineResult) {
-      modifiedAbortRef.current?.abort();
-      setModifiedResult(baselineResult);
-      setLoadingModified(false);
-      return;
-    }
+    setError(null);
+    if (isIdentical) return;
 
     const timer = window.setTimeout(() => {
       modifiedAbortRef.current?.abort();
       const controller = new AbortController();
       modifiedAbortRef.current = controller;
-      setLoadingModified(true);
       setError(null);
 
       api
-        .predict(profile, controller.signal)
+        .simulate(profile, controller.signal)
         .then((pred) => {
           if (controller.signal.aborted) return;
-          setModifiedResult(pred);
-          setLoadingModified(false);
+          setScoredScenario({ draft, result: pred });
         })
         .catch((err) => {
           if (isAbortError(err) || controller.signal.aborted) return;
@@ -129,7 +123,6 @@ export function WhatIfView({ draft, onDraftChange }: WhatIfViewProps) {
             startCountdown(parsed.retryAfterSeconds);
           }
           setError(parsed);
-          setLoadingModified(false);
         });
     }, 220);
 
@@ -149,6 +142,11 @@ export function WhatIfView({ draft, onDraftChange }: WhatIfViewProps) {
   };
 
   const { profile: currentProfile, errors: draftErrors } = validateAndBuildProfile(draft);
+  const matchesBaseline = currentProfile && APPLICANT_FIELD_ORDER.every(
+    key => currentProfile[key] === baselineProfile[key],
+  );
+  const modifiedResult = matchesBaseline ? baselineResult
+    : scoredScenario?.draft === draft ? scoredScenario.result : null;
   const deltaPp =
     baselineResult && modifiedResult
       ? modifiedResult.probability_percentage - baselineResult.probability_percentage
@@ -164,8 +162,7 @@ export function WhatIfView({ draft, onDraftChange }: WhatIfViewProps) {
         <div>
           <h1>What-If Scenario Simulator</h1>
           <p className="screen-lead">
-            Adjust sliders or numeric steppers to inspect sensitivity against the saved baseline.
-            Pending requests cancel cleanly whenever inputs change.
+            Change an applicant detail to see how the estimated risk shifts from the original score.
           </p>
         </div>
         <button type="button" className="btn btn--secondary" onClick={handleReset}>
@@ -216,6 +213,8 @@ export function WhatIfView({ draft, onDraftChange }: WhatIfViewProps) {
                       onChange={(e) => handleSliderOrStepper(key, e.target.value)}
                       className="text-input text-input--compact"
                       aria-label={`${meta.label} numeric value`}
+                      aria-invalid={Boolean(fieldErr)}
+                      aria-describedby={fieldErr ? `whatif-error-${key}` : undefined}
                     />
                   </div>
                   <input
@@ -229,7 +228,7 @@ export function WhatIfView({ draft, onDraftChange }: WhatIfViewProps) {
                     aria-label={`${meta.label} slider`}
                     className="range-input"
                   />
-                  {fieldErr ? <p className="field-error">{fieldErr}</p> : null}
+                  {fieldErr ? <p className="field-error" id={`whatif-error-${key}`}>{fieldErr}</p> : null}
                 </div>
               );
             })}
@@ -254,7 +253,7 @@ export function WhatIfView({ draft, onDraftChange }: WhatIfViewProps) {
 
                 <div className="compare-cell compare-cell--active">
                   <span className="compare-cell__title">
-                    Modified scenario {loadingModified ? "(updating…)" : ""}
+                    Modified scenario
                   </span>
                   <div className="reading-figure measured" data-testid="whatif-modified-prob">
                     {formatPctPoints(modifiedResult.probability_percentage, 2)}
@@ -327,6 +326,21 @@ export function WhatIfView({ draft, onDraftChange }: WhatIfViewProps) {
                     Fix out-of-range inputs before the modified score refreshes.
                   </p>
                 )}
+              </div>
+            </div>
+          ) : baselineResult ? (
+            <div className="compare-grid">
+              <div className="compare-cell">
+                <span className="compare-cell__title">Original baseline</span>
+                <div className="reading-figure measured" data-testid="whatif-baseline-prob">
+                  {formatPctPoints(baselineResult.probability_percentage, 2)}
+                </div>
+                <span className="muted-inline">{baselineResult.risk_category}</span>
+              </div>
+              <div className="compare-cell">
+                <span className="compare-cell__title">Modified scenario</span>
+                <p className="muted-text">{!currentProfile ? "Correct the highlighted inputs to update the score."
+                  : error ? "Scenario score unavailable." : "Updating score…"}</p>
               </div>
             </div>
           ) : null}

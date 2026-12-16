@@ -14,8 +14,9 @@ import numpy as np
 
 from src.config import CONFORMAL_QUANTILES_FILE
 
-DEFAULT_CONFORMAL_QUANTILE_90 = 0.23
-DEFAULT_CONFORMAL_QUANTILE_95 = 0.65
+
+class QuantilesUnavailable(RuntimeError):
+    """The serving model has no usable quantile for the requested level."""
 
 
 def calibrate_conformal_quantiles(
@@ -31,10 +32,12 @@ def calibrate_conformal_quantiles(
 
     quantiles: dict[str, float] = {}
     for cl in confidence_levels:
-        alpha = 1.0 - float(cl)
-        q_level = min(1.0, float(np.ceil((n + 1) * (1.0 - alpha)) / max(n, 1)))
-        q_val = float(np.quantile(residuals, q_level, method="higher"))
-        quantiles[f"{int(round(cl * 100))}"] = round(q_val, 4)
+        if not 0 < cl < 1 or not n:
+            raise ValueError("Expected calibration observations and a level between zero and one.")
+        rank = int(np.ceil((n + 1) * cl))
+        # Binary residuals are bounded by one. Preserve precision at the boundary.
+        q_val = float(np.partition(residuals, rank - 1)[rank - 1]) if rank <= n else 1.0
+        quantiles[f"{int(round(cl * 100))}"] = q_val
     return quantiles
 
 
@@ -82,33 +85,34 @@ def save_conformal_quantiles(
 
 
 def load_conformal_quantiles(path: Path = CONFORMAL_QUANTILES_FILE) -> dict[str, float]:
-    """Load calibrated conformal quantiles from disk, or return defaults."""
+    """Load only quantiles measured for the selected model."""
     path = Path(path)
     if path.exists():
         try:
             with open(path) as f:
                 data = json.load(f)
-            if "quantiles" in data:
+            if isinstance(data, dict) and isinstance(data.get("quantiles"), dict):
                 return data["quantiles"]
         except (OSError, json.JSONDecodeError, KeyError, TypeError):
             pass
-    return {"90": DEFAULT_CONFORMAL_QUANTILE_90, "95": DEFAULT_CONFORMAL_QUANTILE_95}
+    raise QuantilesUnavailable("No conformal calibration available for this model.")
 
 
 def calculate_conformal_interval(
     probability: float,
     confidence_level: float = 0.95,
     custom_quantile: float | None = None,
+    path: Path = CONFORMAL_QUANTILES_FILE,
 ) -> dict[str, Any]:
     """Compute split-conformal prediction interval for a predicted probability."""
     prob = max(0.0, min(1.0, float(probability)))
-    if custom_quantile is not None:
-        q = max(0.001, min(1.0, float(custom_quantile)))
-    else:
-        quantiles = load_conformal_quantiles()
-        key = "90" if confidence_level <= 0.92 else "95"
-        default_q = DEFAULT_CONFORMAL_QUANTILE_90 if key == "90" else DEFAULT_CONFORMAL_QUANTILE_95
-        q = float(quantiles.get(key, default_q))
+    if confidence_level not in (0.90, 0.95):
+        raise ValueError("Supported confidence levels are 0.90 and 0.95.")
+    q = custom_quantile
+    if q is None:
+        q = load_conformal_quantiles(path).get(str(round(confidence_level * 100)))
+    if isinstance(q, bool) or not isinstance(q, (int, float)) or not 0 <= q <= 1:
+        raise QuantilesUnavailable("No valid quantile for the requested level.")
 
     lower = max(0.0, prob - q)
     upper = min(1.0, prob + q)

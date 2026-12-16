@@ -28,8 +28,10 @@ mlflow.db
 *.sqlite
 data/raw/
 data/processed/
-models/all_models.joblib
-models/registry/
+models/*
+!models/.gitkeep
+reports/*
+!reports/.gitkeep
 notebooks/
 tests/
 locust/

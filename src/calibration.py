@@ -188,8 +188,10 @@ def compare_calibration_methods(
 
     # Select best calibration method on X_cal only (zero test-set selection)
     cv = StratifiedKFold(n_splits=3, shuffle=True, random_state=42)
-    cv_brier = {"sigmoid": [], "isotonic": []}
+    cv_brier = {"sigmoid": [], "isotonic": [], "raw": []}
     for tr_idx, va_idx in cv.split(X_cal, y_cal):
+        raw = model.predict_proba(X_cal[va_idx])[:, 1]
+        cv_brier["raw"].append(float(brier_score_loss(y_cal[va_idx], raw)))
         for m in ("sigmoid", "isotonic"):
             c_m = calibrate_model(model, X_cal[tr_idx], y_cal[tr_idx], method=m)
             p_va = c_m.predict_proba(X_cal[va_idx])[:, 1]
@@ -197,6 +199,8 @@ def compare_calibration_methods(
 
     best_method = "isotonic" if np.mean(cv_brier["isotonic"]) <= np.mean(cv_brier["sigmoid"]) else "sigmoid"
 
+    cv_gain = float(np.mean(cv_brier["raw"]) - np.mean(cv_brier[best_method]))
+    calibration_applied = cv_gain > 0.001
     cal_sigmoid = calibrate_model(model, X_cal, y_cal, method="sigmoid")
     cal_isotonic = calibrate_model(model, X_cal, y_cal, method="isotonic")
 
@@ -222,19 +226,11 @@ def compare_calibration_methods(
         ll_best = ll_sig
 
     improvement = brier_raw - brier_best
-    calibration_applied = improvement > 0.001
-
-    if calibration_applied:
-        conclusion = (
-            f"{best_method.capitalize()} calibration improved Brier score by {improvement:.4f} "
-            f"({brier_raw:.4f} -> {brier_best:.4f}) and Log Loss ({ll_raw:.4f} -> {ll_best:.4f}). "
-            f"Using {best_method} calibrated model."
-        )
-    else:
-        conclusion = (
-            f"Calibration did not meaningfully improve Brier score "
-            f"({brier_raw:.4f} -> {brier_best:.4f}). Raw model probabilities retained."
-        )
+    selected = best_method if calibration_applied else "raw"
+    conclusion = (
+        f"Selected {selected} using calibration CV (candidate Brier gain {cv_gain:.4f}). "
+        f"Test Brier: raw {brier_raw:.4f}, {best_method} {brier_best:.4f}."
+    )
 
     logger.info(conclusion)
 
@@ -267,6 +263,7 @@ def compare_calibration_methods(
 
     results = {
         "best_method": best_method,
+        "cv_brier_gain": cv_gain,
         "calibration_applied": calibration_applied,
         "brier_raw": round(brier_raw, 4),
         "brier_sigmoid": round(brier_sig, 4),

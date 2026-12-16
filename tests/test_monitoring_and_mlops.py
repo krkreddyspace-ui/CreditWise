@@ -1,6 +1,7 @@
 """Tests for Phase 6 MLOps features: SQLite monitoring, PSI drift detection, Optuna + MLflow."""
 
-import joblib
+import sqlite3
+
 import mlflow
 import numpy as np
 import pandas as pd
@@ -16,6 +17,7 @@ from src.monitoring import (
     load_logged_predictions,
     log_prediction,
     log_predictions_batch,
+    prediction_count,
     simulate_income_drift,
 )
 from src.train import tune_model
@@ -60,9 +62,19 @@ def test_sqlite_prediction_logging_and_loading(tmp_path):
     )
 
     df = load_logged_predictions(db_path=db_path)
-    assert len(df) == 3
-    assert "probability" in df.columns
-    assert set(EXPECTED_FEATURE_COLUMNS).issubset(df.columns)
+    assert prediction_count(df) == 3
+    assert set(df.columns) == {"model_version", "signal", "bucket", "n"}
+    assert set(df.signal) == {*EXPECTED_FEATURE_COLUMNS, "probability"}
+    with sqlite3.connect(db_path) as db:
+        db.execute("INSERT INTO daily_counts_v1 VALUES ('2000-01-01','v1','probability',0,999)")
+    assert prediction_count(load_logged_predictions(db_path)) == 3
+    log_prediction({"MonthlyIncome": 12345.67, "private": "ignore"}, 0.12345, "Low Risk", "v2", db_path)
+    assert prediction_count(load_logged_predictions(db_path, "v2")) == 1
+    assert prediction_count(load_logged_predictions(db_path, "v1")) == 3
+    with sqlite3.connect(db_path) as db:
+        columns = [r[1] for r in db.execute("PRAGMA table_info(daily_counts_v1)")]
+        assert columns == ["day", "model_version", "signal", "bucket", "n"]
+        assert db.execute("SELECT count(*) FROM daily_counts_v1 WHERE signal='private'").fetchone()[0] == 0
 
 
 def test_psi_drift_detects_income_shift(tmp_path):
@@ -78,9 +90,7 @@ def test_psi_drift_detects_income_shift(tmp_path):
     assert income_stable < PSI_ALERT_THRESHOLD
 
     # Drifted sample helper check (returns 11-row PSI drift report)
-    ref_file = tmp_path / "reference_distribution.joblib"
-    joblib.dump({"features": ref_features, "probabilities": ref_probs}, ref_file)
-    sim_report = simulate_income_drift(income_multiplier=0.80, n_samples=500, ref_path=ref_file)
+    sim_report = simulate_income_drift(income_multiplier=0.80, n_samples=500)
     assert set(["Feature / Signal", "PSI", "Status"]).issubset(sim_report.columns)
     assert len(sim_report) == len(EXPECTED_FEATURE_COLUMNS) + 1
 

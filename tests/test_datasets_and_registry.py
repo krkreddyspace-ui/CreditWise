@@ -177,6 +177,9 @@ def test_model_registry_promotion_updates_version_endpoint_and_monitoring(tmp_pa
             "NumberOfTime60-89DaysPastDueNotWorse": 0,
             "NumberOfDependents": 1,
         }
+        # A promoted model must never borrow another version's uncertainty report.
+        assert client.post("/conformal", json=payload).status_code == 503
+        assert client.get("/model/performance").json()["conformal"] == {}
         pred_r = client.post("/predict", json=payload)
         assert pred_r.status_code == 200
         logged = load_logged_predictions(db_path=db_path)

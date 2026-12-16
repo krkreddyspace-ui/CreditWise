@@ -160,7 +160,7 @@ flowchart LR
     G --> H["FastAPI Server (src/api.py :8000)<br/>/, /app, /predict, /explain, /conformal, /recourse, /results/summary"]
     H --> W["Showcase (web/site/) & React Console (web/app/)"]
     G --> I["Streamlit Analyst Console (app/app.py :8501)<br/>7 Pages incl. Monitoring & Scorecard"]
-    H --> J["SQLite Prediction Logs<br/>+ PSI Drift Detection (src/monitoring.py)"]
+    H --> J["SQLite Aggregate Counts<br/>+ PSI Drift Detection (src/monitoring.py)"]
 ```
 
 ## Interface Previews
@@ -198,10 +198,10 @@ CreditWise exposes high-performance REST API endpoints and same-origin web route
 | `GET /fairness/summary` | GET | Age-group fairness metrics and before/after Fairlearn `ThresholdOptimizer` |
 | `GET /scorecard/summary` | GET | Feature Information Value (IV) rankings and WoE scorecard bands |
 | `GET /examples` | GET | 3 illustrative applicant input presets (clearly labelled non-data examples) |
-| `POST /predict` | POST | Single applicant risk prediction & decision support |
-| `POST /predict/batch` | POST | Vectorized batch applicant inference (max 1,000 per request) |
+| `POST /predict` | POST | Single assessment. What-If uses `?simulation=true` to exclude scenarios from monitoring. |
+| `POST /predict/batch` | POST | Up to 1,000 applicants. The illustrative portfolio uses `?simulation=true` to skip monitoring. |
 | `POST /explain` | POST | Local SHAP directional feature contribution breakdown |
-| `POST /conformal` | POST | Split-conformal prediction interval (90%/95% target coverage) |
+| `POST /conformal` | POST | Outcome prediction interval. Accepts `confidence_level=0.90` or `0.95` (default). Returns 503 if the active model lacks quantiles. |
 | `POST /recourse` | POST | Minimal-cost constrained counterfactual recourse |
 | `POST /narrative` | POST | Deterministic SHAP-grounded template narrative |
 | `POST /dossier/pdf` | POST | Automated institutional PDF Loan Audit Dossier download |
@@ -354,7 +354,7 @@ CreditWise/
 
 ## Evaluation Report (Isolated Test Set — 29,879 records)
 
-> Model selection was performed strictly by **mean 5-fold stratified CV ROC-AUC** on the training split (`95,609` rows). Calibration was fit on a separate `23,903`-row validation split. The `29,879`-row test set was touched once at the end for final reporting.
+> These historical benchmarks predate the new calibration procedure. The earlier pipeline used test Brier scores to decide whether to retain calibration. New runs split validation data between calibration and conformal scoring. The raw, sigmoid and isotonic options are compared on calibration folds before test evaluation. Coverage describes observed outcomes across applicants, not confidence in an individual probability.
 
 ### 1. Model Comparison & Credit-Risk Metrics
 
@@ -431,8 +431,8 @@ CreditWise/
 ---
 
 ## Model Versioning & Registry
-- Each `python -m src.train` run writes a versioned bundle under `models/registry/<version>/` (`best_model.joblib`, `calibrated_model.joblib`, `preprocessing_pipeline.joblib`, `feature_list.json`, `model_metadata.json`, `metrics.json`) and updates `models/registry/champion.json`.
-- Switch active champion anytime with `python -m src.promote --version <version>`; `GET /version` reports `model_name`, `model_version`, `training_date`, `git_sha`, `dataset_hash`, and `metrics`, and SQLite monitoring logs record `model_version` on every prediction.
+- Training promotes `<version>-raw`. Run `python -m src.post_train_analysis` to register `<version>` with the selected predictor and its calibration and conformal reports. This promotes the finished version if the matching raw version is still active. Use a unique version per training run.
+- Switch active champion anytime with `python -m src.promote --version <version>`; `GET /version` reports `model_name`, `model_version`, `training_date`, `git_sha`, `dataset_hash`, and `metrics`, and monitoring groups counts by model version.
 
 ---
 
@@ -443,9 +443,11 @@ CreditWise/
 - Pass `--tune` to run **Optuna** (`OPTUNA_TRIALS=30`, 3-fold stratified CV on `X_train` only) with nested MLflow trial runs.
 
 ### 2. Prediction Logging & Drift Monitoring (`src/monitoring.py`)
-- `POST /predict` and `POST /predict/batch` log applicant features, predicted probabilities, risk categories, timestamps, and model versions to SQLite (`CREDITWISE_MONITORING_DB`).
-- `compute_drift_report` computes Population Stability Index (PSI) against the 5,000-row training reference (`models/reference_distribution.joblib`) using `PSI_WARN_THRESHOLD = 0.10` and `PSI_ALERT_THRESHOLD = 0.25`.
-- Run `python -m src.monitoring --simulate-drift` to simulate a `-20%` income + credit-pressure shift, or open the **📡 Monitoring** page in Streamlit.
+- The React console keeps drafts in memory across views. Reloading the page resets the draft.
+- Assessments contribute separate daily counts per model version, signal and fixed value range in SQLite (`CREDITWISE_MONITORING_DB`). Simulations are excluded. Reads and writes prune counts older than the latest 30 UTC calendar days. No scheduled cleanup runs while the service is idle.
+- The API compares those counts with `models/reference_distribution.json` using the same bins and a separate missing-value bucket. PSI warning and alert thresholds are 0.10 and 0.25. Treat small samples cautiously. Streamlit reads the local database, so separate containers need shared storage to see the same counts.
+- When upgrading, regenerate the reference by running training and post-training analysis, or bootstrap a fresh development demo. Legacy `predictions` tables and row-level Joblib references are ignored and left on disk. Handle existing records and backups under your retention policy.
+- Run `python -m src.monitoring --simulate-drift` to compare a synthetic cohort with a shifted copy.
 
 ### 3. FastAPI Load Test (`locust/locustfile.py`)
 Measured locally with **Locust 2.48.0** (20 concurrent users, 15s headless run against `uvicorn src.api:app`, `CREDITWISE_RATE_LIMIT_PER_MIN=10000`; full report in `reports/results/load_test.md`):

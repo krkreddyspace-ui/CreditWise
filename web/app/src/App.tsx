@@ -1,3 +1,4 @@
+import { Overview } from "./views/Overview";
 import { useCallback, useEffect, useState } from "react";
 import type { HealthResponse, VersionResponse } from "@shared/types";
 import { api, ApiClientError, isAbortError } from "./api/client";
@@ -21,7 +22,7 @@ function readRouteFromHash(): ConsoleRouteId {
   } catch {
     // Ignore restricted location environments
   }
-  return "assess";
+  return "overview";
 }
 
 export function App() {
@@ -48,6 +49,7 @@ export function App() {
   useEffect(() => {
     const activeItem = CONSOLE_ROUTES.find((r) => r.id === route);
     if (activeItem) {
+      document.documentElement.scrollTop = 0;
       document.title = `${activeItem.label} — CreditWise Console`;
     }
   }, [route]);
@@ -108,7 +110,12 @@ export function App() {
       metaError={metaError}
       onRetryMeta={loadRuntimeMetadata}
     >
-      {route === "assess" ? (
+      {route === "overview" ? (
+        <Overview onAssess={(profile) => {
+          if (profile) loadProfile(profile);
+          navigate("assess");
+        }} />
+      ) : route === "assess" ? (
         <AssessView
           draft={draft}
           onDraftChange={setDraft}

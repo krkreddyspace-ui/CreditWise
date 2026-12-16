@@ -2,7 +2,6 @@
 
 import json
 
-import joblib
 import numpy as np
 import pandas as pd
 from fastapi.testclient import TestClient
@@ -10,7 +9,7 @@ from fastapi.testclient import TestClient
 from src import api as api_mod
 from src.config import EXPECTED_FEATURE_COLUMNS
 from src.export_ui_data import build_ui_results, export_ui_results
-from src.monitoring import log_prediction
+from src.monitoring import log_prediction, save_reference
 
 client = TestClient(api_mod.app)
 
@@ -148,7 +147,7 @@ def test_decision_thresholds_present_and_missing(tmp_path, monkeypatch):
 
 def test_monitoring_drift_empty_and_populated(tmp_path, monkeypatch):
     db_file = tmp_path / "monitoring.db"
-    ref_file = tmp_path / "reference_distribution.joblib"
+    ref_file = tmp_path / "reference_distribution.json"
     monkeypatch.setattr(api_mod, "MONITORING_DB_FILE", db_file)
     monkeypatch.setattr(api_mod, "REFERENCE_STATS_FILE", ref_file)
 
@@ -161,12 +160,12 @@ def test_monitoring_drift_empty_and_populated(tmp_path, monkeypatch):
     rng = np.random.default_rng(42)
     ref_df = pd.DataFrame({col: rng.uniform(1.0, 50.0, 200) for col in EXPECTED_FEATURE_COLUMNS})
     ref_probs = rng.uniform(0.02, 0.45, 200)
-    joblib.dump({"features": ref_df, "probabilities": ref_probs}, ref_file)
+    save_reference(ref_df, ref_probs, ref_file)
 
     sample = {col: 10.0 for col in EXPECTED_FEATURE_COLUMNS}
     for _ in range(15):
         log_prediction(
-            sample, probability=0.25, risk_category="Low Risk", model_version="v1", db_path=db_file
+            sample, probability=0.25, risk_category="Low Risk", model_version="1.0.0", db_path=db_file
         )
 
     full_resp = client.get("/monitoring/drift")

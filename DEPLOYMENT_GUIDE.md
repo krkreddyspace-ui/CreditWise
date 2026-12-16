@@ -46,7 +46,7 @@ Render pulls your code from GitHub, which ignores `models/*.joblib` and `reports
 | `CREDITWISE_MODELS_DIR` | Yes | `/app/models` | Directory where trained models are stored/extracted. |
 | `CREDITWISE_REPORTS_DIR` | Yes | `/app/reports` | Directory where evaluation CSVs and plots are extracted. |
 | `CREDITWISE_MODEL_URL` | **Yes** | *(unset)* | Direct HTTPS URL to `.zip` or `.tar.gz` bundle containing real trained models. |
-| `CREDITWISE_MODEL_SHA256` | Recommended | *(unset)* | Expected SHA-256 hex checksum for the downloaded bundle. |
+| `CREDITWISE_MODEL_SHA256` | Required for downloads | *(unset)* | Expected SHA-256 hex checksum for the downloaded bundle. |
 | `CREDITWISE_API_URL` | Optional | Auto via `fromService` | Base URL/hostport of `creditwise-api` for optional status display in UI. |
 | `CREDITWISE_MONITORING_DB` | Optional | `/tmp/monitoring.db` | SQLite monitoring path (ephemeral on Render free tier). |
 | `CREDITWISE_API_KEY` | Optional | *(unset)* | Optional `X-API-Key` header enforcement for non-public API endpoints. |

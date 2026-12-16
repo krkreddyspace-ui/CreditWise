@@ -43,6 +43,10 @@ def compute_dataset_hash(df_or_path: Any) -> str:
             sort_keys=True,
         ).encode("utf-8")
         h.update(payload)
+        if hasattr(df_or_path, "columns"):
+            from pandas.util import hash_pandas_object
+
+            h.update(hash_pandas_object(df_or_path, index=False).to_numpy().tobytes())
     return h.hexdigest()[:12]
 
 
@@ -71,7 +75,11 @@ def register_model_version(
     }
 
     joblib.dump(model, version_dir / cfg.BEST_MODEL_FILE.name)
-    joblib.dump(calibrated_model, version_dir / cfg.CALIBRATED_MODEL_FILE.name)
+    calibrated_path = version_dir / cfg.CALIBRATED_MODEL_FILE.name
+    if calibrated_model is None:
+        calibrated_path.unlink(missing_ok=True)
+    else:
+        joblib.dump(calibrated_model, calibrated_path)
     joblib.dump(pipeline, version_dir / cfg.PREPROCESSING_PIPELINE_FILE.name)
 
     with open(version_dir / cfg.FEATURE_LIST_FILE.name, "w", encoding="utf-8") as f:

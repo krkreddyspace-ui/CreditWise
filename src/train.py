@@ -71,7 +71,6 @@ from src.config import (
     RANDOM_SEED,
     REFERENCE_STATS_FILE,
     SHAP_BACKGROUND_FILE,
-    SHAP_BACKGROUND_SAMPLES,
     TEST_SIZE,
 )
 from src.data_loader import load_raw_data
@@ -152,6 +151,11 @@ def get_baseline_models() -> dict:
 # ---------------------------------------------------------------------------
 
 
+def _cv_pipeline(estimator):
+    """Fit imputation and scaling inside each fold, before any resampling."""
+    return Pipeline([("preprocess", build_preprocessing_pipeline(scale_features=True)), ("model", estimator)])
+
+
 def cross_validate_models(
     models: dict,
     X_train: np.ndarray,
@@ -166,7 +170,7 @@ def cross_validate_models(
     for name, model in models.items():
         logger.info("Cross-validating %s (%d-fold CV) …", name, cv_folds)
         t0 = time.time()
-        scores = cross_val_score(model, X_train, y_train, cv=cv, scoring=scoring, n_jobs=-1)
+        scores = cross_val_score(_cv_pipeline(model), X_train, y_train, cv=cv, scoring=scoring, n_jobs=-1)
         elapsed = time.time() - t0
         cv_results[name] = {
             "mean": round(float(scores.mean()), 4),
@@ -261,7 +265,7 @@ def compare_imbalance_strategies(
         else:
             continue
 
-        scores = cross_val_score(est, X_train, y_train, cv=cv, scoring=scoring, n_jobs=-1)
+        scores = cross_val_score(_cv_pipeline(est), X_train, y_train, cv=cv, scoring=scoring, n_jobs=-1)
         rows.append(
             {
                 "strategy": strategy,
@@ -344,7 +348,9 @@ def tune_model(
 
     def objective(trial: optuna.Trial) -> float:
         est = _build_estimator(trial)
-        score = float(cross_val_score(est, X_train, y_train, cv=cv, scoring=CV_SCORING, n_jobs=-1).mean())
+        score = float(
+            cross_val_score(_cv_pipeline(est), X_train, y_train, cv=cv, scoring=CV_SCORING, n_jobs=-1).mean()
+        )
         if mlflow.active_run() is not None:
             with mlflow.start_run(run_name=f"{name}_trial_{trial.number}", nested=True):
                 mlflow.log_params({"model": name, **trial.params})
@@ -357,7 +363,7 @@ def tune_model(
     elapsed = time.time() - t0
 
     best_params = study.best_params
-    best_est = _build_estimator(optuna.trial.FixedTrial(best_params))
+    best_est = _cv_pipeline(_build_estimator(optuna.trial.FixedTrial(best_params)))
     best_est.fit(X_train, y_train)
     logger.info(
         "  %s Optuna best CV %s = %.4f  params = %s  (%.1fs)",
@@ -489,9 +495,9 @@ def run_training_pipeline(tune_hyperparams: bool = False, version: str | None = 
     preprocessing = build_preprocessing_pipeline(scale_features=True)
     X_train_tf, X_test_tf, fitted_preprocessing = fit_pipeline(preprocessing, X_train, X_test)
 
-    # 5. Cross-validate all models on X_train_tf ONLY (never X_test)
+    # 5. Cross-validate all models on raw training features ONLY (never X_test)
     models = get_baseline_models()
-    cv_results = cross_validate_models(models, X_train_tf, y_train.values)
+    cv_results = cross_validate_models(models, X_train, y_train.values)
 
     # Select best model strictly by mean CV ROC-AUC on training split
     best_name = select_best_model_by_cv(cv_results)
@@ -503,15 +509,15 @@ def run_training_pipeline(tune_hyperparams: bool = False, version: str | None = 
         cv_results[best_name]["std"],
     )
 
-    # Imbalance strategy comparison inside CV on X_train_tf
-    compare_imbalance_strategies(X_train_tf, y_train.values)
+    # Imbalance strategy comparison inside CV on raw training features
+    compare_imbalance_strategies(X_train, y_train.values)
 
     if tune_hyperparams:
         tuned_models = {}
         tuned_params = {}
         for name, model in models.items():
-            best_m, best_p = tune_model(name, model, None, X_train_tf, y_train.values)
-            tuned_models[name] = best_m
+            best_m, best_p = tune_model(name, model, None, X_train, y_train.values)
+            tuned_models[name] = best_m.named_steps["model"]
             tuned_params[name] = best_p
         models = tuned_models
     else:
@@ -550,26 +556,16 @@ def run_training_pipeline(tune_hyperparams: bool = False, version: str | None = 
 
     best_metrics = next(m for m in all_metrics if m["model"] == best_name)
 
-    # Save SHAP background sample from training data
+    # Keep only a population baseline for local SHAP explanations.
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
-    rng = np.random.default_rng(RANDOM_SEED)
-    bg_n = min(SHAP_BACKGROUND_SAMPLES, len(X_train_tf))
-    bg_idx = rng.choice(len(X_train_tf), size=bg_n, replace=False)
-    joblib.dump(X_train_tf[bg_idx], SHAP_BACKGROUND_FILE)
-    logger.info("SHAP background sample (%d rows) saved: %s", bg_n, SHAP_BACKGROUND_FILE)
+    joblib.dump(X_train_tf.mean(axis=0, keepdims=True), SHAP_BACKGROUND_FILE)
 
     # Save all fitted models for downstream apples-to-apples calibration comparison
     joblib.dump(models, MODELS_DIR / "all_models.joblib")
 
-    # Save reference distribution sample for PSI monitoring (raw features + train probs)
-    ref_n = min(5000, len(X_train))
-    ref_idx = rng.choice(len(X_train), size=ref_n, replace=False)
-    ref_payload = {
-        "features": X_train.iloc[ref_idx].reset_index(drop=True),
-        "probabilities": best_model.predict_proba(X_train_tf[ref_idx])[:, 1],
-    }
-    joblib.dump(ref_payload, REFERENCE_STATS_FILE)
-    logger.info("Reference distribution (%d rows) saved: %s", ref_n, REFERENCE_STATS_FILE)
+    from src.monitoring import save_reference
+
+    save_reference(X_train, best_model.predict_proba(X_train_tf)[:, 1], REFERENCE_STATS_FILE)
 
     # 9. Save & register versioned model artefact
     import datetime as _dt
@@ -608,16 +604,19 @@ def run_training_pipeline(tune_hyperparams: bool = False, version: str | None = 
     }
     save_artefacts(fitted_preprocessing, best_model, best_name, feature_names, metadata)
     reg_dir = register_model_version(
-        version=model_version,
+        version=f"{model_version}-raw",
         model=best_model,
-        calibrated_model=best_model,
+        calibrated_model=None,
         pipeline=fitted_preprocessing,
         feature_names=feature_names,
         metadata={**metadata, "best_model_name": best_name},
         metrics=all_metrics,
         make_champion=True,
     )
-    logger.info("Registered model version %s at %s", model_version, reg_dir)
+    from shutil import copyfile
+
+    copyfile(REFERENCE_STATS_FILE, reg_dir / REFERENCE_STATS_FILE.name)
+    logger.info("Registered raw model at %s", reg_dir)
 
     # 10. Log run to MLflow
     try:

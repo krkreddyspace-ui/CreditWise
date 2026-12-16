@@ -1,6 +1,7 @@
 """Meaningful behavioral & smoke tests for calibration, data_loader, preprocessing, fairness, evaluate, train, eda, and post_train_analysis."""
 
 import inspect
+import json
 
 import numpy as np
 import pandas as pd
@@ -37,6 +38,29 @@ from src.fairness import (
 from src.post_train_analysis import run_post_train_analysis
 from src.preprocessing import build_preprocessing_pipeline, fit_pipeline, split_data
 from src.train import cross_validate_models, get_baseline_models, select_best_model_by_cv
+
+
+def test_cv_fits_imputation_only_on_fold_training_rows(monkeypatch):
+    from sklearn.impute import SimpleImputer
+    from sklearn.model_selection import cross_val_score
+
+    observed = []
+    original = SimpleImputer.fit
+
+    def capture(self, X, y=None):
+        observed.append(len(X))
+        return original(self, X, y)
+
+    def serial_cv(*args, **kwargs):
+        kwargs["n_jobs"] = 1
+        return cross_val_score(*args, **kwargs)
+
+    monkeypatch.setattr(SimpleImputer, "fit", capture)
+    monkeypatch.setattr("src.train.cross_val_score", serial_cv)
+    X = np.arange(60, dtype=float).reshape(30, 2)
+    X[::4, 0] = np.nan
+    cross_validate_models({"LR": LogisticRegression()}, X, np.arange(30) % 2, cv_folds=3)
+    assert observed == [20, 20, 20]
 
 
 def _make_raw_synthetic_df(n_rows: int = 300, seed: int = 42) -> pd.DataFrame:
@@ -89,6 +113,11 @@ def test_calibration_selection_monotonicity_and_bounds(tmp_path):
         save_dir=tmp_path,
     )
     assert report["best_method"] in ("isotonic", "sigmoid")
+    _, flipped = compare_calibration_methods(
+        base, X[200:350], y[200:350], X[350:], 1 - y[350:], model_name="Flipped", save_dir=tmp_path
+    )
+    assert report["calibration_applied"] == flipped["calibration_applied"]
+    assert report["calibration_applied"] == (report["cv_brier_gain"] > 0.001)
     probs = best_cal.predict_proba(X[350:])[:, 1]
     assert np.all((probs >= 0.0) & (probs <= 1.0))
 
@@ -267,7 +296,30 @@ def test_eda_and_post_train_analysis_smoke(tmp_path, monkeypatch):
         res_dir / "fairness_mitigation_comparison.csv",
     )
 
+    from src import config, registry
+
+    # Exercise promotion without changing the session model or its reports.
+    monkeypatch.setattr(registry, "get_registry_dir", lambda: tmp_path / "registry")
+    monkeypatch.setattr(
+        "src.post_train_analysis.REFERENCE_STATS_FILE", tmp_path / "reference_distribution.json"
+    )
+    meta_file = tmp_path / "model_metadata.json"
+    meta = json.loads(config.MODEL_METADATA_FILE.read_text())
+    meta["model_version"] = "test-final"
+    meta_file.write_text(json.dumps(meta))
+    monkeypatch.setattr("src.post_train_analysis.MODEL_METADATA_FILE", meta_file)
+    monkeypatch.setattr("src.post_train_analysis.CALIBRATED_MODEL_FILE", tmp_path / "calibrated.joblib")
+    monkeypatch.setattr(
+        "src.post_train_analysis.CONFORMAL_QUANTILES_FILE", res_dir / "conformal_quantiles.json"
+    )
     run_post_train_analysis()
+    champion = registry.get_champion_dir()
+    assert champion == tmp_path / "registry" / "test-final"
+    calibration = json.loads((champion / "calibration_results.json").read_text())
+    assert (champion / "calibrated_model.joblib").exists() == calibration["calibration_applied"]
+    assert (champion / "conformal_quantiles.json").read_bytes() == (
+        res_dir / "conformal_quantiles.json"
+    ).read_bytes()
     assert (res_dir / "calibration_results.json").exists()
     assert (res_dir / "fairness_summary.json").exists()
     assert (res_dir / "shap_importance.csv").exists()

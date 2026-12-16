@@ -56,7 +56,7 @@ export function MonitoringView({ onNavigate }: MonitoringViewProps) {
         <div>
           <h1>Drift &amp; PSI Monitoring</h1>
           <p className="screen-lead">
-            Population Stability Index (PSI) compares recent inference logs stored in SQLite against
+            Population Stability Index (PSI) compares 30 days of aggregate counts for the active model against
             the reference training distribution.
           </p>
         </div>

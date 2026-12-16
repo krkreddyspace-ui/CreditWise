@@ -4,7 +4,7 @@ CreditWise — Container & CI Model Artefact Bootstrap
 Ensures trained model artefacts exist in CREDITWISE_MODELS_DIR at startup:
 1. If required artefacts already exist on disk, verifies integrity/compatibility.
 2. If CREDITWISE_MODEL_URL is set, downloads the archive (.tar.gz or .zip),
-   verifies CREDITWISE_MODEL_SHA256 (when provided), extracts safely, and verifies.
+   verifies CREDITWISE_MODEL_SHA256, extracts safely, and verifies.
 3. In development/testing (CREDITWISE_ENV != 'production'), falls back to a
    lightweight synthetic demo model if no actual artefacts exist.
 4. In production (CREDITWISE_ENV == 'production'), fails loudly if actual trained
@@ -41,8 +41,7 @@ REQUIRED_ARTEFACTS = (
 
 OPTIONAL_ARTEFACTS = (
     "calibrated_model.joblib",
-    "shap_background.joblib",
-    "reference_distribution.joblib",
+    "reference_distribution.json",
     "scorecard.joblib",
     "monotonic_xgboost.joblib",
     "calibration_results.json",
@@ -136,23 +135,25 @@ def train_synthetic_fallback(models_dir: Path | None = None, n_rows: int = 2000)
     )
     model.fit(X_train_tf, y_train)
 
-    calibrated = calibrate_model(model, X_cal_tf, y_cal, method="isotonic")
+    # Reserve independent observations for conformal residuals.
+    split = n_cal // 2
+    calibrated = calibrate_model(model, X_cal_tf[:split], y_cal[:split], method="isotonic")
 
-    y_pred_test = model.predict(X_test_tf)
-    y_prob_test = model.predict_proba(X_test_tf)[:, 1]
+    y_pred_test = calibrated.predict(X_test_tf)
+    y_prob_test = calibrated.predict_proba(X_test_tf)[:, 1]
     xgb_metrics = compute_metrics("XGBoost", y_test, y_pred_test, y_prob_test)
 
-    all_metrics = [
-        xgb_metrics,
-        {**xgb_metrics, "model": "LightGBM"},
-        {**xgb_metrics, "model": "Logistic Regression"},
-        {**xgb_metrics, "model": "Random Forest"},
-    ]
+    all_metrics = [xgb_metrics]
 
     joblib.dump(pipeline, pipeline_file)
     joblib.dump(model, best_model_file)
     save_calibrated_model(calibrated, path=cal_model_file)
-    joblib.dump(X_train_tf[:50], shap_bg_file)
+    joblib.dump(X_train_tf.mean(axis=0, keepdims=True), shap_bg_file)
+    from src.monitoring import save_reference
+
+    save_reference(
+        X_train, calibrated.predict_proba(X_train_tf)[:, 1], target_dir / cfg.REFERENCE_STATS_FILE.name
+    )
 
     with open(feature_list_file, "w", encoding="utf-8") as f:
         json.dump(feature_names, f, indent=2)
@@ -165,7 +166,8 @@ def train_synthetic_fallback(models_dir: Path | None = None, n_rows: int = 2000)
         "brier_score": xgb_metrics["brier_score"],
         "dataset_size": n_rows,
         "train_set_size": len(X_train),
-        "cal_set_size": len(X_cal),
+        "cal_set_size": split,
+        "conformal_set_size": n_cal - split,
         "test_set_size": len(X_test),
         "n_features": len(feature_names),
         "random_seed": cfg.RANDOM_SEED,
@@ -175,10 +177,10 @@ def train_synthetic_fallback(models_dir: Path | None = None, n_rows: int = 2000)
     with open(metadata_file, "w", encoding="utf-8") as f:
         json.dump(metadata, f, indent=2)
 
-    y_prob_cal = calibrated.predict_proba(X_cal_tf)[:, 1]
-    conf_q = calibrate_conformal_quantiles(y_cal, y_prob_cal, confidence_levels=(0.90, 0.95))
+    y_prob_cal = calibrated.predict_proba(X_cal_tf[split:])[:, 1]
+    conf_q = calibrate_conformal_quantiles(y_cal[split:], y_prob_cal, confidence_levels=(0.90, 0.95))
     conf_cov = evaluate_conformal_coverage(y_test, y_prob_test, conf_q)
-    save_conformal_quantiles(conf_q, conf_cov, conformal_file, len(X_cal), len(X_test))
+    save_conformal_quantiles(conf_q, conf_cov, conformal_file, n_cal - split, len(X_test))
 
     with open(cal_results_file, "w", encoding="utf-8") as f:
         json.dump({"best_method": "isotonic", "calibration_applied": True}, f, indent=2)
@@ -272,10 +274,13 @@ def download_model_bundle(
     reports_dir: Path | None = None,
     expected_sha256: str | None = None,
 ) -> None:
-    """Download a .zip or .tar.gz model bundle, verify optional SHA-256, and extract safely."""
+    """Download a .zip or .tar.gz model bundle, verify SHA-256, and extract safely."""
     parsed = urllib.parse.urlparse(url)
-    if parsed.scheme not in ("http", "https"):
-        raise ValueError(f"CREDITWISE_MODEL_URL must use http:// or https:// (got '{parsed.scheme}').")
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise ValueError("CREDITWISE_MODEL_URL must use HTTPS.")
+    digest_expected = (expected_sha256 or "").strip().lower()
+    if len(digest_expected) != 64 or any(c not in "0123456789abcdef" for c in digest_expected):
+        raise ValueError("CREDITWISE_MODEL_SHA256 must contain a trusted 64-digit SHA-256 digest.")
 
     models_dir.mkdir(parents=True, exist_ok=True)
     if reports_dir is not None:
@@ -286,16 +291,13 @@ def download_model_bundle(
         tmp_path = Path(tmp.name)
 
     try:
-        logger.info("Downloading CreditWise model bundle from %s …", url)
+        logger.info("Downloading CreditWise model bundle from %s …", parsed.hostname)
         urllib.request.urlretrieve(url, tmp_path)  # noqa: S310 — scheme validated above
 
-        if expected_sha256:
-            digest = hashlib.sha256(tmp_path.read_bytes()).hexdigest().lower()
-            if digest != expected_sha256.strip().lower():
-                raise RuntimeError(f"Model bundle SHA-256 mismatch: expected {expected_sha256}, got {digest}")
-            logger.info("SHA-256 checksum verified: %s", digest)
-        else:
-            logger.warning("CREDITWISE_MODEL_SHA256 is unset; skipping bundle checksum verification.")
+        digest = hashlib.sha256(tmp_path.read_bytes()).hexdigest()
+        if digest != digest_expected:
+            raise RuntimeError("Model bundle SHA-256 mismatch.")
+        logger.info("SHA-256 checksum verified: %s", digest)
 
         extracted_count = 0
         if zipfile.is_zipfile(tmp_path):
@@ -321,7 +323,7 @@ def download_model_bundle(
                                 out_f.write(extracted.read())
                             extracted_count += 1
         else:
-            raise RuntimeError(f"Unsupported model bundle format downloaded from {url}")
+            raise RuntimeError("Unsupported model bundle format")
         logger.info("Extracted %d artefacts into %s.", extracted_count, models_dir)
     finally:
         tmp_path.unlink(missing_ok=True)

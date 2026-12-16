@@ -19,7 +19,6 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-import joblib
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -71,15 +70,17 @@ from src.config import (
     SCORECARD_PDO,
     WEB_RESULTS_FILE,
 )
-from src.conformal import calculate_conformal_interval
+from src.conformal import QuantilesUnavailable, calculate_conformal_interval
 from src.counterfactual import generate_counterfactual_recourse
 from src.explainability import explain_single
 from src.export_ui_data import _sanitize_json
 from src.monitoring import (
-    compute_drift_report,
+    aggregate_drift,
     load_logged_predictions,
+    load_reference,
     log_prediction,
     log_predictions_batch,
+    prediction_count,
 )
 from src.narrative import generate_executive_narrative
 from src.pdf_generator import generate_credit_dossier_pdf
@@ -376,6 +377,8 @@ async def security_and_logging_middleware(request: Request, call_next):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content={"detail": "Internal server error."},
         )
+    if request.method == "POST":
+        response.headers["Cache-Control"] = "no-store"
     duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -405,7 +408,6 @@ async def security_and_logging_middleware(request: Request, call_next):
                 "path": path,
                 "status_code": response.status_code,
                 "duration_ms": duration_ms,
-                "client_ip": client_ip,
             }
         )
     )
@@ -646,6 +648,11 @@ def get_model_info():
     }
 
 
+def _model_report(arts: dict[str, Any], path: Path) -> Path:
+    champion = arts.get("_champion_dir")
+    return Path(champion) / path.name if champion else path
+
+
 @app.get("/model/performance", tags=["System Information"])
 def get_model_performance():
     """Returns model comparison metrics, calibration, and conformal evaluation results."""
@@ -653,18 +660,22 @@ def get_model_performance():
     meta = arts.get("metadata", {})
 
     cal_results = {}
-    if CALIBRATION_RESULTS_FILE.exists():
-        with open(CALIBRATION_RESULTS_FILE, encoding="utf-8") as f:
+    calibration_file = _model_report(arts, CALIBRATION_RESULTS_FILE)
+    if calibration_file.exists():
+        with open(calibration_file, encoding="utf-8") as f:
             cal_results = json.load(f)
 
     conformal_results = {}
-    if CONFORMAL_QUANTILES_FILE.exists():
-        with open(CONFORMAL_QUANTILES_FILE, encoding="utf-8") as f:
+    conformal_file = _model_report(arts, CONFORMAL_QUANTILES_FILE)
+    if conformal_file.exists():
+        with open(conformal_file, encoding="utf-8") as f:
             conformal_results = json.load(f)
 
     return {
         "best_model_name": meta.get("best_model_name"),
         "models": meta.get("all_metrics", []),
+        "is_demo_model": bool(meta.get("is_synthetic_demo")),
+        "model_version": meta.get("model_version", "1.0.0"),
         "calibration": cal_results,
         "conformal": conformal_results,
     }
@@ -699,11 +710,12 @@ def get_results_summary():
         )
     data = json.loads(results_path.read_text(encoding="utf-8"))
 
-    serving_demo = False
     try:
-        serving_demo = bool(get_system_artefacts().get("metadata", {}).get("is_synthetic_demo", False))
+        runtime = get_system_artefacts().get("metadata", {})
     except RuntimeError:
-        serving_demo = False
+        runtime = {}
+    serving_demo = bool(runtime.get("is_synthetic_demo"))
+    benchmark = data.get("blocks", {}).get("champion") or {}
 
     belongs_real = bool(data.get("results_belong_to_real_model", not data.get("is_demo_model", False)))
     if belongs_real and serving_demo:
@@ -712,10 +724,19 @@ def get_results_summary():
             "currently serving the synthetic demo fallback model for live predictions."
         )
     elif belongs_real:
-        note = "These benchmark numbers belong to the real Kaggle-trained CreditWise champion model."
+        note = "Historical results from the real Kaggle-trained model."
+        if not runtime:
+            note += " Live model identity unavailable."
+        elif all(
+            runtime.get(k) and runtime[k] == benchmark.get(k) for k in ("model_version", "dataset_hash")
+        ):
+            note += " Model version and dataset hash match the live model."
+        else:
+            note += " These results are not verified for the live model."
     else:
         note = "These benchmark numbers were exported from synthetic demonstration artefacts."
 
+    note += f" Benchmark version: {benchmark.get('model_version', 'unknown')}. Live version: {runtime.get('model_version', '1.0.0' if runtime else 'unavailable')}."
     return ResultsSummaryResponse(
         schema_version=str(data.get("schema_version", "1.0.0")),
         generated_at=str(data.get("generated_at", "")),
@@ -783,11 +804,14 @@ def get_decision_thresholds():
     tags=["Monitoring & Governance"],
 )
 def get_monitoring_drift():
-    """Returns latest per-feature and prediction-score PSI from SQLite monitoring logs."""
-    ref_path = Path(REFERENCE_STATS_FILE)
+    """Returns PSI from daily aggregate counts for the active version."""
+    arts = get_system_artefacts()
+    ref_path = _model_report(arts, REFERENCE_STATS_FILE)
     db_path = Path(MONITORING_DB_FILE)
-    logged_df = load_logged_predictions(db_path=db_path)
-    n_logged = int(len(logged_df))
+    logged_df = load_logged_predictions(
+        db_path=db_path, model_version=arts["metadata"].get("model_version", "1.0.0")
+    )
+    n_logged = prediction_count(logged_df)
     ref_exists = ref_path.is_file()
 
     if not ref_exists or logged_df.empty:
@@ -802,8 +826,7 @@ def get_monitoring_drift():
             items=[],
         )
 
-    ref = joblib.load(ref_path)
-    report_df = compute_drift_report(ref["features"], ref["probabilities"], logged_df)
+    report_df = aggregate_drift(load_reference(ref_path), logged_df)
     items = [
         DriftSignalItem(
             signal=str(row["Feature / Signal"]),
@@ -1007,18 +1030,19 @@ def get_example_applicants():
 
 
 @app.post("/predict", response_model=SinglePredictionResponse, tags=["Inference"])
-def predict_applicant_risk(profile: ApplicantProfile):
+def predict_applicant_risk(profile: ApplicantProfile, simulation: bool = False):
     """Computes default probability and risk classification for a single loan applicant."""
     try:
         arts = get_system_artefacts()
         validated = validate_applicant_input(profile.to_raw_dict())
         res = predict_single(validated, use_calibrated=True)
         prob = res["default_probability"]
-        model_ver = str(arts.get("metadata", {}).get("model_version", "1.0.0"))
-        try:
-            log_prediction(validated, prob, res["risk_label"], model_version=model_ver)
-        except Exception as log_err:  # noqa: BLE001 — best-effort monitoring write must not fail inference
-            logger.warning("Monitoring log failed: %s", log_err)
+        if not simulation:
+            model_ver = str(arts.get("metadata", {}).get("model_version", "1.0.0"))
+            try:
+                log_prediction(validated, prob, res["risk_label"], model_version=model_ver)
+            except Exception as log_err:  # noqa: BLE001 — monitoring is best effort
+                logger.warning("Monitoring log failed: %s", log_err)
         return SinglePredictionResponse(
             probability=prob,
             probability_percentage=round(prob * 100.0, 2),
@@ -1031,7 +1055,7 @@ def predict_applicant_risk(profile: ApplicantProfile):
 
 
 @app.post("/predict/batch", response_model=BatchPredictionResponse, tags=["Inference"])
-def predict_batch_applicants(batch: BatchPredictionRequest):
+def predict_batch_applicants(batch: BatchPredictionRequest, simulation: bool = False):
     """Executes vectorized batch risk assessment in a single pipeline call."""
     if not batch.applicants:
         raise HTTPException(
@@ -1051,15 +1075,16 @@ def predict_batch_applicants(batch: BatchPredictionRequest):
         scored_df = predict_batch(df_batch, use_calibrated=True)
         model_ver = str(arts.get("metadata", {}).get("model_version", "1.0.0"))
 
-        try:
-            log_predictions_batch(
-                validated_rows,
-                scored_df["default_probability"].tolist(),
-                scored_df["risk_label"].tolist(),
-                model_version=model_ver,
-            )
-        except Exception as log_err:  # noqa: BLE001 — best-effort monitoring write must not fail inference
-            logger.warning("Batch monitoring log failed: %s", log_err)
+        if not simulation:
+            try:
+                log_predictions_batch(
+                    validated_rows,
+                    scored_df["default_probability"].tolist(),
+                    scored_df["risk_label"].tolist(),
+                    model_version=model_ver,
+                )
+            except Exception as log_err:  # noqa: BLE001 — best-effort monitoring write must not fail inference
+                logger.warning("Batch monitoring log failed: %s", log_err)
 
         responses = []
         for prob, cat, label in zip(
@@ -1119,9 +1144,16 @@ def evaluate_conformal_uncertainty(profile: ApplicantProfile, confidence_level: 
     """Computes split-conformal prediction interval calibrated on the validation split."""
     try:
         validated = validate_applicant_input(profile.to_raw_dict())
-        pred_res = predict_single(validated, use_calibrated=True)
-        res = calculate_conformal_interval(pred_res["default_probability"], confidence_level=confidence_level)
+        arts = get_system_artefacts()
+        pred_res = predict_single(validated, arts["pipeline"], arts["model"], arts["feature_names"])
+        res = calculate_conformal_interval(
+            pred_res["default_probability"],
+            confidence_level=confidence_level,
+            path=_model_report(arts, CONFORMAL_QUANTILES_FILE),
+        )
         return ConformalResponse(**res)
+    except QuantilesUnavailable as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
 

@@ -10,6 +10,7 @@ import {
 } from "./Icons";
 
 export type ConsoleRouteId =
+  | "overview"
   | "assess"
   | "what-if"
   | "batch"
@@ -24,6 +25,11 @@ interface NavItem {
 }
 
 export const CONSOLE_ROUTES: readonly NavItem[] = [
+  { id: "overview", label: "Overview", renderIcon: () => (
+    <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.4" fill="none" aria-hidden="true">
+      {[1.5,9].flatMap(x => [1.5,9].map(y => <rect key={x+"-"+y} x={x} y={y} width="5.5" height="5.5" rx="1.2" />))}
+    </svg>
+  ) },
   { id: "assess", label: "Assess", renderIcon: () => <AssessIcon /> },
   { id: "what-if", label: "What-if", renderIcon: () => <WhatIfIcon /> },
   { id: "batch", label: "Batch", renderIcon: () => <BatchIcon /> },
@@ -58,85 +64,47 @@ export function AppShell({
   const modelVersion = version?.model_version ?? health?.model_version ?? null;
 
   return (
-    <div className="console-shell">
-      <a className="skip-link" href="#console-main">
-        Skip to workspace
-      </a>
-
-      <header className="console-header">
-        <div className="header-inner">
-          <div className="header-brand">
-            <a className="brand-mark" href="/app">
-              CreditWise
-            </a>
-            {metaLoading ? (
-              <span className="chip chip--cool">Loading model metadata…</span>
-            ) : modelName ? (
-              <span className="chip chip--cool" title="Active runtime artifact from /version">
-                {modelName} · <span className="measured">{modelVersion}</span>
-              </span>
-            ) : (
-              <span className="chip chip--bad">API offline</span>
-            )}
-          </div>
-
-          <div className="header-utility">
-            <a href="/" className="utility-link">
-              Showcase
-            </a>
-            <a href="/docs" className="utility-link">
-              API docs
-            </a>
-          </div>
-        </div>
-
-        {isDemoModel ? (
-          <div className="demo-banner" role="status" aria-live="polite">
-            <div className="demo-banner__inner">
-              <span>
-                <strong>Demo model active:</strong> Predictions are served by the synthetic fallback
-                development model, not the real Kaggle-trained champion.
-              </span>
-            </div>
-          </div>
-        ) : null}
-
-        {metaError ? (
-          <div className="demo-banner demo-banner--error" role="alert">
-            <div className="demo-banner__inner">
-              <span>{metaError}</span>
-              <button type="button" className="btn btn--secondary btn--xs" onClick={onRetryMeta}>
-                Reconnect
+    <div className="console-workspace">
+      <a className="skip-link" href="#console-main" onClick={event => {
+        event.preventDefault();
+        document.getElementById("console-main")?.focus();
+      }}>Skip to workspace</a>
+      <aside className="console-rail">
+        <a href="#/overview" className="brand-mark">CreditWise</a>
+        <nav aria-label="Console views">
+          <select aria-label="Switch view" value={activeRoute}
+            onChange={event => onSelectRoute(event.target.value as ConsoleRouteId)}>
+            {CONSOLE_ROUTES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+          </select>
+          {CONSOLE_ROUTES.map(item => (
+            <div key={item.id}>
+              {item.id === "overview" && <div className="rail-caption">Workspace</div>}
+              {item.id === "model" && <div className="rail-caption">Insights</div>}
+              <button className="rail-link" aria-current={activeRoute === item.id ? "page" : undefined}
+                onClick={() => onSelectRoute(item.id)}>
+                {item.renderIcon()}{item.label}
               </button>
             </div>
-          </div>
-        ) : null}
-      </header>
-
-      <div className="console-workspace">
-        <nav className="console-rail" aria-label="Console views">
-          <ul className="rail-list">
-            {CONSOLE_ROUTES.map((item) => {
-              const active = item.id === activeRoute;
-              return (
-                <li key={item.id} className="rail-item">
-                  <button
-                    type="button"
-                    className={`rail-link ${active ? "rail-link--active" : ""}`}
-                    aria-current={active ? "page" : undefined}
-                    onClick={() => onSelectRoute(item.id)}
-                  >
-                    {item.renderIcon()}
-                    <span>{item.label}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          ))}
         </nav>
-
-        <main id="console-main" className="console-main" tabIndex={-1}>
+        <div className="runtime">
+          <div><i className={health?.status === "healthy" ? "online" : ""} />{metaLoading ? "Connecting…" : health?.status === "healthy" ? "API online" : "Check API"}</div>
+          {modelName} {modelVersion && "· v" + modelVersion}
+        </div>
+      </aside>
+      <div className="studio">
+        <header className="studio-bar">
+          <span className="crumb">Workspace <span> / </span>{CONSOLE_ROUTES.find(r => r.id === activeRoute)?.label}</span>
+          {isDemoModel && <span role="status" className="demo-status">Demo model active: synthetic data</span>}
+          <a href="/">Showcase</a>
+          <a href="/docs">API docs</a>
+        </header>
+        {metaError && <div className="studio-error" role="alert">
+          {metaError} <button className="btn btn--secondary" onClick={onRetryMeta}>Reconnect</button>
+        </div>}
+        <main className="console-main" id="console-main" key={activeRoute} tabIndex={-1}>
           {children}
+          {activeRoute === "overview" && <footer>Simulated profiles are excluded from monitoring. For educational use only.</footer>}
         </main>
       </div>
     </div>

@@ -58,8 +58,10 @@ from src.explainability import (
     explain_single,
 )
 from src.monitoring import (
-    compute_drift_report,
+    aggregate_drift,
     load_logged_predictions,
+    load_reference,
+    prediction_count,
     simulate_income_drift,
 )
 from src.narrative import generate_executive_narrative
@@ -125,13 +127,6 @@ load_superdesign_css()
 
 # Cached Backend Resource Loaders
 @st.cache_resource
-def get_cached_artefacts():
-    """Loads preprocessing pipeline, model, feature list, and metadata once."""
-    artefacts = load_artefacts(use_calibrated=True)
-    return artefacts
-
-
-@st.cache_resource
 def get_cached_shap_background():
     """Loads background sample for SHAP explainers."""
     bg_path = REPO_ROOT / SHAP_BACKGROUND_FILE
@@ -194,11 +189,12 @@ from src.config import RISK_THRESHOLDS
 
 # Load Artifacts
 try:
-    artefacts = get_cached_artefacts()
+    artefacts = load_artefacts(use_calibrated=True)
     model = artefacts["model"]
     pipeline = artefacts["pipeline"]
     feature_list = artefacts["feature_names"]
     metadata = artefacts.get("metadata", {})
+    calibration_path = artefacts["model_dir"] / CALIBRATION_RESULTS_FILE.name
     risk_thresholds = RISK_THRESHOLDS
     background_df = get_cached_shap_background()
 except (OSError, ValueError, RuntimeError) as e:
@@ -214,6 +210,9 @@ except (OSError, ValueError, RuntimeError) as e:
 
 # Render Navigation Shell
 selected_page = render_sidebar(metadata)
+is_demo = metadata.get("is_synthetic_demo", False)
+if is_demo:
+    st.warning("Synthetic demo model active. Saved benchmarks describe a separate evaluation.")
 
 
 # PAGE 1: OVERVIEW DASHBOARD
@@ -229,7 +228,7 @@ if selected_page == "📊 Overview":
     # Metric Row (driven by real metadata)
     dataset_sz = metadata.get("dataset_size", 149391)
     n_feats = metadata.get("n_features", len(feature_list) if feature_list else 17)
-    n_models = len(metadata.get("all_metrics", [])) or 4
+    evaluated = [row["model"] for row in metadata.get("all_metrics", []) if row.get("model")]
     best_name = metadata.get("best_model_name", "XGBoost")
     best_auc = metadata.get("roc_auc", 0.0)
     if not best_auc and metadata.get("all_metrics"):
@@ -238,19 +237,18 @@ if selected_page == "📊 Overview":
 
     col1, col2, col3, col4 = st.columns(4)
     with col1:
-        render_metric_card("Dataset Size", f"{dataset_sz:,}", "Cleaned GiveMeSomeCredit records", "#1f2937")
+        source = "Synthetic records" if is_demo else "Training dataset records"
+        render_metric_card("Dataset Size", f"{dataset_sz:,}", source, "#1f2937")
     with col2:
         render_metric_card(
             "Model Features", f"{n_feats} Features", "10 raw inputs + 7 engineered ratios", "#1f2937"
         )
     with col3:
         render_metric_card(
-            "Evaluated Models", f"{n_models} Algorithms", "LR, Random Forest, XGBoost, LightGBM", "#1f2937"
+            "Evaluated Models", str(len(evaluated)), ", ".join(evaluated) or "Unavailable", "#1f2937"
         )
     with col4:
-        render_metric_card(
-            "Selected Test ROC-AUC", f"{best_auc:.4f}", f"{best_name} (Isotonic Calibrated)", "#2563eb"
-        )
+        render_metric_card("Selected Test ROC-AUC", f"{best_auc:.4f}", best_name, "#2563eb")
 
     st.markdown("<div style='margin-top: 1.5rem;'></div>", unsafe_allow_html=True)
 
@@ -265,7 +263,7 @@ if selected_page == "📊 Overview":
                 <div class="cw-card">
                     <div class="cw-card-header">⭐ Champion Model Performance Summary</div>
                     <div class="cw-card-subtitle">
-                        XGBoost achieved peak discrimination performance and was post-calibrated using Isotonic Regression.
+                        Saved benchmark results from the training run.
                     </div>
                 """,
                 unsafe_allow_html=True,
@@ -417,10 +415,11 @@ elif selected_page == "🎯 Risk Assessment":
                 "Enhanced human review recommended — not an automated loan rejection.",
             )
 
-        cal_meta = get_cached_json(str(CALIBRATION_RESULTS_FILE)) or {}
+        cal_meta = get_cached_json(str(calibration_path)) or {}
         selected_model_name = metadata.get("best_model_name", "XGBoost")
         is_calibrated_flag = bool(
-            cal_meta.get("calibration_applied", False) and CALIBRATED_MODEL_FILE.exists()
+            cal_meta.get("calibration_applied", False)
+            and (artefacts["model_dir"] / CALIBRATED_MODEL_FILE.name).exists()
         )
         cal_method_label = (
             cal_meta.get("best_method", "isotonic").capitalize() if is_calibrated_flag else "Uncalibrated"
@@ -861,7 +860,7 @@ elif selected_page == "⚡ Model Intelligence":
     )
 
     df_results = get_cached_comparison_results()
-    cal_data = get_cached_json(str(CALIBRATION_RESULTS_FILE))
+    cal_data = get_cached_json(str(calibration_path))
     fairness_sum = get_cached_json(str(FAIRNESS_SUMMARY_FILE))
     test_sz = metadata.get("test_set_size", 29879)
 
@@ -932,13 +931,8 @@ elif selected_page == "⚡ Model Intelligence":
                 else df_results.iloc[0]
             )
             st.info(
-                f"**Model Selection Rationale:** **{best_name_mi}** was selected because it achieved the strongest "
-                f"ranking discrimination (ROC-AUC = **{best_row['ROC-AUC']:.4f}**, PR-AUC = **{best_row['PR-AUC']:.4f}**) "
-                f"while handling class imbalance via `scale_pos_weight`. Because raw tree probabilities can be overconfident "
-                f"(Brier = {best_row['Brier Score']:.4f}), post-hoc **Isotonic Calibration** was applied on a separate "
-                f"calibration split, reducing Brier Score to **{cal_data.get('brier_calibrated', 0.0):.4f}** if applied."
-                if cal_data
-                else f"**Model Selection Rationale:** **{best_name_mi}** achieved ROC-AUC = **{best_row['ROC-AUC']:.4f}** and PR-AUC = **{best_row['PR-AUC']:.4f}**."
+                f"Saved benchmark for **{best_row['Model']}**: ROC-AUC **{best_row['ROC-AUC']:.4f}**, "
+                f"PR-AUC **{best_row['PR-AUC']:.4f}**."
             )
         else:
             st.info("Run `python -m src.train` to generate model comparison results.")
@@ -971,7 +965,7 @@ elif selected_page == "⚡ Model Intelligence":
             """,
             unsafe_allow_html=True,
         )
-        if cal_data:
+        if cal_data and "brier_raw" in cal_data and "brier_calibrated" in cal_data:
             c1, c2, c3, c4 = st.columns(4)
             with c1:
                 render_metric_card(
@@ -984,7 +978,7 @@ elif selected_page == "⚡ Model Intelligence":
                 render_metric_card(
                     "Calibrated Brier",
                     f"{cal_data.get('brier_calibrated', 0):.4f}",
-                    f"Selected: {cal_data.get('best_method', 'isotonic').capitalize()}",
+                    f"Candidate: {cal_data.get('best_method', 'unknown').capitalize()}",
                     "#10b981",
                 )
             with c3:
@@ -1381,24 +1375,25 @@ elif selected_page == "🧪 What-If Simulator":
 elif selected_page == "📡 Monitoring":
     render_page_header(
         title="Production Monitoring & Drift Detection",
-        subtitle="Track live API prediction logs and Population Stability Index (PSI) against the training reference distribution.",
+        subtitle="Compare 30 days of aggregate counts with the active model’s training distribution.",
         tag="MLOPS MONITORING",
     )
 
     ref_data = None
-    if Path(REFERENCE_STATS_FILE).exists():
-        ref_data = joblib.load(REFERENCE_STATS_FILE)
+    reference_path = artefacts["model_dir"] / REFERENCE_STATS_FILE.name
+    if reference_path.exists():
+        ref_data = load_reference(reference_path)
     else:
         st.warning(
-            f"Reference distribution file not found at `{REFERENCE_STATS_FILE}`. "
+            f"Reference distribution file not found at `{reference_path}`. "
             "Run `python -m src.train` to generate training reference statistics."
         )
 
-    logged_df = load_logged_predictions(MONITORING_DB_FILE)
+    logged_df = load_logged_predictions(MONITORING_DB_FILE, metadata.get("model_version", "1.0.0"))
 
     c1, c2, c3 = st.columns(3)
     with c1:
-        st.metric("Logged API Predictions", f"{len(logged_df):,}")
+        st.metric("Logged API Predictions", f"{prediction_count(logged_df):,}")
     with c2:
         st.metric("PSI Warning Threshold", f"{PSI_WARN_THRESHOLD:.2f}")
     with c3:
@@ -1410,7 +1405,7 @@ elif selected_page == "📡 Monitoring":
     with col_ctrl1:
         data_source = st.radio(
             "Comparison Source",
-            ["Live API SQLite Logs", "Simulated -20% Income Drift"],
+            ["Local prediction counts", "Simulated -20% Income Drift"],
             horizontal=True,
         )
     with col_ctrl2:
@@ -1433,27 +1428,23 @@ elif selected_page == "📡 Monitoring":
             st.caption("Backend API status: Unavailable (dashboard running standalone local inference)")
 
     if ref_data is not None:
-        ref_features = ref_data["features"]
-        ref_probs = ref_data["probabilities"]
-
         drift_df = None
         if data_source == "Simulated -20% Income Drift":
             drift_df = simulate_income_drift(
                 income_multiplier=0.80,
                 n_samples=500,
-                ref_path=REFERENCE_STATS_FILE,
             )
             st.info(
                 "Showing a simulated cohort with **MonthlyIncome reduced by 20%** "
-                "against the training reference distribution."
+                "against a synthetic baseline."
             )
         elif logged_df.empty:
             st.info(
-                "No live API predictions logged yet. Send requests to `POST /predict` or `POST /predict/batch`, "
+                "No prediction counts for this version in the local database. Send requests to `POST /predict` or `POST /predict/batch`, "
                 "or select **Simulated -20% Income Drift** above to inspect PSI alerts."
             )
         else:
-            drift_df = compute_drift_report(ref_features, ref_probs, logged_df)
+            drift_df = aggregate_drift(ref_data, logged_df)
 
         if drift_df is not None and not drift_df.empty:
             n_alerts = int((drift_df["Status"] == "ALERT").sum())
@@ -1476,10 +1467,6 @@ elif selected_page == "📡 Monitoring":
                 use_container_width=True,
                 hide_index=True,
             )
-
-            if data_source == "Live API SQLite Logs" and not logged_df.empty:
-                with st.expander("Recent Logged Predictions (Latest 25)"):
-                    st.dataframe(logged_df.head(25), use_container_width=True, hide_index=True)
 
 
 # PAGE 7: METHODOLOGY & ETHICS
@@ -1518,11 +1505,11 @@ elif selected_page == "📘 Methodology & Ethics":
         )
 
     with tab2:
-        cal_data = get_cached_json(str(CALIBRATION_RESULTS_FILE))
-        b_raw = cal_data.get("brier_raw", 0.0) if cal_data else 0.0
-        b_cal = cal_data.get("brier_calibrated", 0.0) if cal_data else 0.0
-        pct_imp = ((b_raw - b_cal) / b_raw * 100.0) if b_raw > 0 else 0.0
-        method_lbl = cal_data.get("best_method", "isotonic").capitalize() if cal_data else "Isotonic"
+        cal_data = get_cached_json(str(calibration_path)) or {}
+        b_raw = cal_data.get("brier_raw")
+        b_cal = cal_data.get("brier_calibrated")
+        pct_imp = f"{(b_raw - b_cal) / b_raw * 100:.1f}%" if b_raw and b_cal is not None else "Unavailable"
+        method_lbl = cal_data.get("best_method", "Unknown").capitalize()
         st.markdown(
             f"""
             <div class="cw-card">
@@ -1533,15 +1520,15 @@ elif selected_page == "📘 Methodology & Ethics":
                 <div style="display: flex; gap: 2rem; margin-top: 1rem;">
                     <div>
                         <div style="font-size: 0.8rem; color: #94a3b8;">Uncalibrated Brier Score</div>
-                        <div style="font-size: 1.5rem; font-weight: 700; color: #f87171;">{b_raw:.4f}</div>
+                        <div style="font-size: 1.5rem; font-weight: 700; color: #f87171;">{b_raw if b_raw is not None else "Unavailable"}</div>
                     </div>
                     <div>
                         <div style="font-size: 0.8rem; color: #94a3b8;">Calibrated Brier Score</div>
-                        <div style="font-size: 1.5rem; font-weight: 700; color: #34d399;">{b_cal:.4f}</div>
+                        <div style="font-size: 1.5rem; font-weight: 700; color: #34d399;">{b_cal if b_cal is not None else "Unavailable"}</div>
                     </div>
                     <div>
                         <div style="font-size: 0.8rem; color: #94a3b8;">Brier Reduction</div>
-                        <div style="font-size: 1.5rem; font-weight: 700; color: #60a5fa;">-{pct_imp:.1f}%</div>
+                        <div style="font-size: 1.5rem; font-weight: 700; color: #60a5fa;">{pct_imp}</div>
                     </div>
                 </div>
             </div>

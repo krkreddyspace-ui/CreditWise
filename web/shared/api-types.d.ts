@@ -1330,7 +1330,9 @@ export interface operations {
     };
     predict_applicant_risk_predict_post: {
         parameters: {
-            query?: never;
+            query?: {
+                simulation?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1381,7 +1383,9 @@ export interface operations {
     };
     predict_batch_applicants_predict_batch_post: {
         parameters: {
-            query?: never;
+            query?: {
+                simulation?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;

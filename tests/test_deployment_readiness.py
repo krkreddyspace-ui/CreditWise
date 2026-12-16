@@ -1,5 +1,6 @@
 """Deployment readiness tests covering Scenarios A, B, C, D, E and bundle packaging."""
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -37,9 +38,15 @@ def test_scenario_a_actual_model_bundle_loads_and_verifies(tmp_path, monkeypatch
     monkeypatch.setattr("src.package_bundle.MODELS_DIR", src_models)
     monkeypatch.setattr("src.package_bundle.REPORTS_DIR", src_reports)
 
+    (src_models / "reference_distribution.joblib").write_bytes(b"legacy")
+    (src_reports / "results" / "applicants.csv").write_text("private")
     bundle_zip = tmp_path / "bundle.zip"
     _, sha256, included = build_model_bundle(bundle_zip)
     assert "models/best_model.joblib" in included
+    assert "models/reference_distribution.json" in included
+    assert "models/shap_background.joblib" not in included
+    assert "models/reference_distribution.joblib" not in included
+    assert "reports/results/applicants.csv" not in included
     assert "reports/results/model_comparison.csv" in included
 
     # Simulate clean container extracting via download_model_bundle
@@ -59,6 +66,11 @@ def test_scenario_a_actual_model_bundle_loads_and_verifies(tmp_path, monkeypatch
     loaded_meta = verify_model_artefacts(dest_models, fail_on_synthetic=True)
     assert loaded_meta["is_synthetic_demo"] is False
     assert (dest_reports / "results" / "model_comparison.csv").exists()
+
+    with pytest.raises(ValueError, match="SHA256"):
+        download_model_bundle("https://example.com/model.zip", tmp_path / "unsigned")
+    with pytest.raises(ValueError, match="HTTPS"):
+        download_model_bundle("http://example.com/model.zip", tmp_path / "plain", expected_sha256=sha256)
 
     # Checksum mismatch must abort
     with pytest.raises(RuntimeError, match="SHA-256 mismatch"):
@@ -121,7 +133,11 @@ def test_scenario_d_and_e_api_url_and_zip_slip_safety(tmp_path, monkeypatch):
         "src.bootstrap.urllib.request.urlretrieve",
         lambda url, dst: Path(dst).write_bytes(evil_zip.read_bytes()),
     )
-    download_model_bundle("https://example.com/evil.zip", dest)
+    download_model_bundle(
+        "https://example.com/evil.zip",
+        dest,
+        expected_sha256=hashlib.sha256(evil_zip.read_bytes()).hexdigest(),
+    )
     assert not (tmp_path / "outside.txt").exists()
 
 

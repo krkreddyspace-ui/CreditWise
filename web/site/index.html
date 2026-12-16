@@ -48,7 +48,7 @@
           <a href="#how-it-works">Pipeline</a>
           <a href="#architecture">Architecture</a>
           <a href="#honest-evidence">Evidence</a>
-          <a class="btn" href="/app">Assess an applicant</a>
+          <a class="btn" href="/app">Open dashboard →</a>
         </nav>
       </div>
     </header>
@@ -57,13 +57,12 @@
       <section class="hero-band" aria-labelledby="hero-heading">
         <div class="container hero-grid">
           <div class="hero-copy">
-            <h1 id="hero-heading">Calibrated default risk built for audit.</h1>
+            <h1 id="hero-heading">Credit risk, <span>explained.</span></h1>
             <p class="lead">
-              Unweighted XGBoost selected on 5-fold CV across 95,609 training records, paired with SHAP
-              explanations, conformal bounds, and recourse.
+              Estimate the risk of serious delinquency within two years. See which factors influenced the score and how it changes under different scenarios.
             </p>
             <div class="hero-actions">
-              <a class="btn btn--primary" href="/app">Assess an applicant</a>
+              <a class="btn btn--primary" href="/app#/assess">Assess an applicant →</a>
               <a class="btn btn--secondary" href="#honest-evidence">Read the evidence</a>
             </div>
           </div>
@@ -637,7 +636,7 @@
           <div class="section-head">
             <h2 id="workbench-heading">Inside the interactive operator workbench.</h2>
             <p class="lead">
-              Four live screens in <a class="inline-link" href="/app">/app</a> expose single-applicant checks, sensitivity curves, batch CSV scoring, and model audits against the same FastAPI runtime.
+              These views in <a class="inline-link" href="/app">/app</a> expose single-applicant checks, sensitivity curves, batch CSV scoring, and model audits against the same FastAPI runtime.
             </p>
           </div>
 
@@ -651,7 +650,7 @@
                 height="2400"
               />
               <figcaption>
-                <strong>Assess (/app)</strong> — Calibrated risk score, conformal bounds on the Decision Threshold Ruler, SHAP drivers, narrative, and constrained recourse.
+                <strong>Assess (/app#/assess)</strong> — Predicted risk score, conformal bounds on the Decision Threshold Ruler, SHAP drivers, narrative, and constrained recourse.
               </figcaption>
             </figure>
 

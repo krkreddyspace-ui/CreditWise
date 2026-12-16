@@ -21,6 +21,8 @@ import type {
 } from "@shared/types";
 
 export interface ModelPerformanceResponse {
+  is_demo_model: boolean;
+  model_version: string;
   best_model_name: string | null;
   models: Array<Record<string, unknown>>;
   calibration: Record<string, unknown>;
@@ -258,8 +260,10 @@ export const api = {
     requestJson<DriftReportResponse>("/monitoring/drift", { signal }),
   predict: (profile: ApplicantProfile, signal?: AbortSignal) =>
     requestJson<SinglePredictionResponse>("/predict", { method: "POST", body: profile, signal }),
-  predictBatch: (applicants: ApplicantProfile[], signal?: AbortSignal) =>
-    requestJson<BatchPredictionResponse>("/predict/batch", {
+  simulate: (profile: ApplicantProfile, signal?: AbortSignal) =>
+    requestJson<SinglePredictionResponse>("/predict?simulation=true", { method: "POST", body: profile, signal }),
+  predictBatch: (applicants: ApplicantProfile[], simulation = false, signal?: AbortSignal) =>
+    requestJson<BatchPredictionResponse>(simulation ? "/predict/batch?simulation=true" : "/predict/batch", {
       method: "POST",
       body: { applicants },
       signal,

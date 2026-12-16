@@ -1,13 +1,4 @@
-"""
-CreditWise — Production Prediction Logging & PSI Drift Monitoring
-=================================================================
-Logs every API prediction (features, probability, timestamp, model version)
-to an SQLite database and computes per-feature and prediction-score PSI
-against the training reference distribution.
-
-Usage (drift simulation):
-    python -m src.monitoring --simulate-drift
-"""
+"""Privacy-minimized monitoring using daily marginal counts and fixed PSI bins."""
 
 import datetime
 import json
@@ -16,40 +7,73 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-import joblib
 import numpy as np
 import pandas as pd
 
-from src.config import (
-    EXPECTED_FEATURE_COLUMNS,
-    MONITORING_DB_FILE,
-    PSI_ALERT_THRESHOLD,
-    PSI_WARN_THRESHOLD,
-    REFERENCE_STATS_FILE,
-)
-from src.scorecard import compute_psi
+from src.config import MONITORING_DB_FILE, PSI_ALERT_THRESHOLD, PSI_WARN_THRESHOLD
 
 logger = logging.getLogger(__name__)
 
+# Public cutoffs keep the bucket definitions independent of individual records.
+# The last bin is reserved for missing values. Change schema when changing cutoffs.
+SCHEMA = "creditwise-bins-v1"
+RETENTION_DAYS = 30
+BINS = {
+    "probability": (0.01, 0.03, 0.05, 0.1, 0.2, 0.3, 0.5, 0.6, 0.8),
+    "MonthlyIncome": (1000, 2000, 3000, 4000, 5000, 6000, 8000, 10000, 15000),
+    "age": (25, 35, 45, 55, 65, 75),
+    "DebtRatio": (0.1, 0.2, 0.3, 0.4, 0.5, 0.75, 1, 2),
+    "RevolvingUtilizationOfUnsecuredLines": (0.05, 0.1, 0.2, 0.4, 0.6, 0.8, 1),
+    "NumberOfOpenCreditLinesAndLoans": (2, 5, 8, 12, 16, 20),
+    "NumberRealEstateLoansOrLines": (1, 2, 3),
+    "NumberOfDependents": (1, 2, 3, 4),
+    "NumberOfTime30-59DaysPastDueNotWorse": (1, 2, 3),
+    "NumberOfTime60-89DaysPastDueNotWorse": (1, 2, 3),
+    "NumberOfTimes90DaysLate": (1, 2, 3),
+}
+
+
+def histogram(signal, values):
+    values = np.asarray(values, dtype=float)
+    cuts = BINS[signal]
+    bins = np.searchsorted(cuts, values, side="right")
+    bins[~np.isfinite(values)] = len(cuts) + 1
+    return np.bincount(bins, minlength=len(cuts) + 2).tolist()
+
+
+def save_reference(features, probabilities, path: Path):
+    counts = {k: histogram(k, probabilities if k == "probability" else features[k]) for k in BINS}
+    path.write_text(json.dumps({"schema": SCHEMA, "counts": counts}), encoding="utf-8")
+
+
+def load_reference(path: Path):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or set(data) != {"schema", "counts"} or data["schema"] != SCHEMA:
+        raise ValueError("Unsupported monitoring reference")
+    counts = data["counts"]
+    if not isinstance(counts, dict) or counts.keys() != BINS.keys():
+        raise ValueError("Unexpected monitoring signals")
+    for name, values in counts.items():
+        if (
+            not isinstance(values, list)
+            or len(values) != len(BINS[name]) + 2
+            or any(type(v) is not int or v < 0 for v in values)
+            or not sum(values)
+        ):
+            raise ValueError("Invalid monitoring counts")
+    return counts
+
 
 def init_monitoring_db(db_path: Path = MONITORING_DB_FILE) -> Path:
-    """Create the SQLite predictions table if it does not exist."""
     db_path = Path(db_path)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(db_path) as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS predictions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                timestamp TEXT NOT NULL,
-                model_version TEXT NOT NULL,
-                probability REAL NOT NULL,
-                risk_category TEXT NOT NULL,
-                features_json TEXT NOT NULL
-            )
-            """
-        )
-        conn.commit()
+        conn.execute("""CREATE TABLE IF NOT EXISTS daily_counts_v1 (
+            day TEXT NOT NULL, model_version TEXT NOT NULL, signal TEXT NOT NULL,
+            bucket INTEGER NOT NULL, n INTEGER NOT NULL,
+            PRIMARY KEY(day, model_version, signal, bucket))""")
+        cutoff = datetime.datetime.now(datetime.UTC).date() - datetime.timedelta(days=RETENTION_DAYS - 1)
+        conn.execute("DELETE FROM daily_counts_v1 WHERE day < ?", (cutoff.isoformat(),))
     return db_path
 
 
@@ -60,56 +84,65 @@ def log_prediction(
     model_version: str = "1.0.0",
     db_path: Path = MONITORING_DB_FILE,
 ) -> None:
-    """Log a single prediction event to SQLite."""
-    init_monitoring_db(db_path)
-    ts = datetime.datetime.now(tz=datetime.UTC).isoformat()
-    with sqlite3.connect(db_path) as conn:
-        conn.execute(
-            "INSERT INTO predictions (timestamp, model_version, probability, risk_category, features_json) VALUES (?, ?, ?, ?, ?)",
-            (ts, model_version, float(probability), str(risk_category), json.dumps(features, default=str)),
-        )
-        conn.commit()
+    log_predictions_batch([features], [probability], [risk_category], model_version, db_path)
 
 
 def log_predictions_batch(
-    rows: list[dict[str, Any]],
-    probabilities: list[float],
-    risk_categories: list[str],
-    model_version: str = "1.0.0",
-    db_path: Path = MONITORING_DB_FILE,
-) -> None:
-    """Log a batch of prediction events to SQLite in a single transaction."""
-    init_monitoring_db(db_path)
-    ts = datetime.datetime.now(tz=datetime.UTC).isoformat()
-    payload = [
-        (ts, model_version, float(p), str(c), json.dumps(r, default=str))
-        for r, p, c in zip(rows, probabilities, risk_categories, strict=False)
-    ]
-    with sqlite3.connect(db_path) as conn:
+    rows, probabilities, risk_categories, model_version="1.0.0", db_path=MONITORING_DB_FILE
+):
+    if len(rows) != len(probabilities) or len(rows) != len(risk_categories):
+        raise ValueError("Mismatched prediction counts")
+    day = datetime.datetime.now(datetime.UTC).date().isoformat()
+    payload = []
+    for signal in BINS:
+        values = probabilities if signal == "probability" else [r.get(signal) for r in rows]
+        for bucket, n in enumerate(histogram(signal, values)):
+            if n:
+                payload.append((day, model_version, signal, bucket, n))
+    with sqlite3.connect(init_monitoring_db(db_path)) as conn:
         conn.executemany(
-            "INSERT INTO predictions (timestamp, model_version, probability, risk_category, features_json) VALUES (?, ?, ?, ?, ?)",
+            """INSERT INTO daily_counts_v1 VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(day, model_version, signal, bucket) DO UPDATE SET n=n+excluded.n""",
             payload,
         )
-        conn.commit()
 
 
-def load_logged_predictions(
-    db_path: Path = MONITORING_DB_FILE,
-    limit: int = 5000,
-) -> pd.DataFrame:
-    """Load recent logged predictions from SQLite into a flat DataFrame."""
-    db_path = Path(db_path)
-    if not db_path.exists():
-        return pd.DataFrame()
-    with sqlite3.connect(db_path) as conn:
-        df = pd.read_sql_query(
-            f"SELECT id, timestamp, model_version, probability, risk_category, features_json FROM predictions ORDER BY id DESC LIMIT {int(limit)}",
+def load_logged_predictions(db_path: Path = MONITORING_DB_FILE, model_version: str | None = None):
+    """Read aggregate bins only. Legacy applicant tables are never queried."""
+    with sqlite3.connect(init_monitoring_db(db_path)) as conn:
+        return pd.read_sql_query(
+            """SELECT model_version, signal, bucket, SUM(n) AS n FROM daily_counts_v1
+               WHERE (? IS NULL OR model_version = ?) GROUP BY model_version, signal, bucket""",
             conn,
+            params=(model_version, model_version),
         )
-    if df.empty:
-        return df
-    feats_df = pd.json_normalize(df["features_json"].apply(json.loads))
-    return pd.concat([df.drop(columns=["features_json"]), feats_df], axis=1)
+
+
+def prediction_count(frame):
+    return int(frame.loc[frame.signal == "probability", "n"].sum())
+
+
+def aggregate_drift(reference, frame):
+    rows = []
+    for name, expected in reference.items():
+        subset = frame[frame.signal == name]
+        if subset.empty:
+            continue
+        actual = np.zeros(len(expected))
+        np.add.at(actual, subset.bucket.to_numpy(dtype=int), subset.n)
+        p = np.maximum(np.asarray(expected) / sum(expected), 1e-6)
+        q = np.maximum(actual / actual.sum(), 1e-6)
+        psi = float(np.sum((q - p) * np.log(q / p)))
+        rows.append(
+            {
+                "Feature / Signal": "prediction_probability" if name == "probability" else name,
+                "PSI": psi,
+                "Status": _psi_status(psi),
+            }
+        )
+    return pd.DataFrame(rows, columns=["Feature / Signal", "PSI", "Status"]).sort_values(
+        "PSI", ascending=False
+    )
 
 
 def _psi_status(psi_val: float) -> str:
@@ -120,70 +153,43 @@ def _psi_status(psi_val: float) -> str:
     return "OK"
 
 
-def compute_drift_report(
-    ref_features: pd.DataFrame,
-    ref_probs: np.ndarray,
-    current_df: pd.DataFrame,
-) -> pd.DataFrame:
-    """Compute per-feature PSI and prediction-score PSI against reference distribution."""
+def compute_drift_report(ref_features, ref_probs, current_df):
+    """Compare in-memory cohorts without writing individual records."""
+    reference = {}
     rows = []
-
-    if "probability" in current_df.columns and len(ref_probs) > 0:
-        cur_p = pd.to_numeric(current_df["probability"], errors="coerce").dropna().values
-        score_psi = compute_psi(ref_probs, cur_p) if len(cur_p) > 0 else 0.0
-        rows.append(
-            {
-                "Feature / Signal": "prediction_probability",
-                "PSI": score_psi,
-                "Status": _psi_status(score_psi),
-            }
-        )
-
-    for col in EXPECTED_FEATURE_COLUMNS:
-        if col in ref_features.columns and col in current_df.columns:
-            ref_vals = pd.to_numeric(ref_features[col], errors="coerce").dropna().values
-            cur_vals = pd.to_numeric(current_df[col], errors="coerce").dropna().values
-            psi_val = compute_psi(ref_vals, cur_vals) if len(ref_vals) > 0 and len(cur_vals) > 0 else 0.0
-            rows.append(
-                {
-                    "Feature / Signal": col,
-                    "PSI": psi_val,
-                    "Status": _psi_status(psi_val),
-                }
-            )
-
-    return pd.DataFrame(rows).sort_values("PSI", ascending=False).reset_index(drop=True)
+    for name in BINS:
+        if name not in current_df or (name != "probability" and name not in ref_features):
+            continue
+        reference[name] = histogram(name, ref_probs if name == "probability" else ref_features[name])
+        for bucket, n in enumerate(histogram(name, current_df[name])):
+            if n:
+                rows.append((name, bucket, n))
+    return aggregate_drift(reference, pd.DataFrame(rows, columns=["signal", "bucket", "n"]))
 
 
 def simulate_income_drift(
     income_multiplier: float = 0.80,
     n_samples: int = 500,
-    ref_path: Path = REFERENCE_STATS_FILE,
 ) -> pd.DataFrame:
     """Simulate a -20% MonthlyIncome shift (plus utilization pressure) and check PSI alerts."""
     from src.predict import predict_batch
 
-    if Path(ref_path).exists():
-        ref = joblib.load(ref_path)
-        ref_features = ref["features"]
-        ref_probs = ref["probabilities"]
-    else:
-        rng = np.random.default_rng(42)
-        ref_features = pd.DataFrame(
-            {
-                "RevolvingUtilizationOfUnsecuredLines": rng.uniform(0.05, 0.8, 500),
-                "age": rng.integers(25, 70, 500),
-                "NumberOfTime30-59DaysPastDueNotWorse": rng.integers(0, 2, 500),
-                "DebtRatio": rng.uniform(0.1, 0.8, 500),
-                "MonthlyIncome": rng.uniform(4000, 12000, 500),
-                "NumberOfOpenCreditLinesAndLoans": rng.integers(2, 14, 500),
-                "NumberOfTimes90DaysLate": np.zeros(500, dtype=int),
-                "NumberRealEstateLoansOrLines": rng.integers(0, 3, 500),
-                "NumberOfTime60-89DaysPastDueNotWorse": np.zeros(500, dtype=int),
-                "NumberOfDependents": rng.integers(0, 3, 500),
-            }
-        )
-        ref_probs = predict_batch(ref_features, use_calibrated=True)["default_probability"].values
+    rng = np.random.default_rng(42)
+    ref_features = pd.DataFrame(
+        {
+            "RevolvingUtilizationOfUnsecuredLines": rng.uniform(0.05, 0.8, 500),
+            "age": rng.integers(25, 70, 500),
+            "NumberOfTime30-59DaysPastDueNotWorse": rng.integers(0, 2, 500),
+            "DebtRatio": rng.uniform(0.1, 0.8, 500),
+            "MonthlyIncome": rng.uniform(4000, 12000, 500),
+            "NumberOfOpenCreditLinesAndLoans": rng.integers(2, 14, 500),
+            "NumberOfTimes90DaysLate": np.zeros(500, dtype=int),
+            "NumberRealEstateLoansOrLines": rng.integers(0, 3, 500),
+            "NumberOfTime60-89DaysPastDueNotWorse": np.zeros(500, dtype=int),
+            "NumberOfDependents": rng.integers(0, 3, 500),
+        }
+    )
+    ref_probs = predict_batch(ref_features, use_calibrated=True)["default_probability"].values
 
     drifted = ref_features.sample(n=min(n_samples, len(ref_features)), random_state=42).copy()
     drifted["MonthlyIncome"] = drifted["MonthlyIncome"] * income_multiplier

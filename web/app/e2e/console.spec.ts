@@ -106,6 +106,8 @@ test.describe.serial("CreditWise Console E2E (synthetic fallback uvicorn)", () =
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(`${BASE_URL}/app`, { waitUntil: "networkidle" });
 
+    await expect(page.getByRole("heading", { name: "Portfolio overview" })).toBeVisible();
+    await page.getByRole("button", { name: "New assessment" }).click();
     // Demo model notice must be visible
     await expect(page.getByText(/Demo model active:/i)).toBeVisible();
     await expect(page.getByRole("heading", { name: /Applicant Risk Assessment/i })).toBeVisible();
@@ -243,7 +245,7 @@ test.describe.serial("CreditWise Console E2E (synthetic fallback uvicorn)", () =
 
   test("Recovers cleanly without crashing when FastAPI stops mid-session", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`${BASE_URL}/app`, { waitUntil: "networkidle" });
+    await page.goto(`${BASE_URL}/app#/assess`, { waitUntil: "networkidle" });
     await expect(page.getByRole("heading", { name: /Applicant Risk Assessment/i })).toBeVisible();
 
     // Stop uvicorn mid-test

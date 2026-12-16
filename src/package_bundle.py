@@ -20,6 +20,34 @@ from pathlib import Path
 from src.bootstrap import OPTIONAL_ARTEFACTS, REQUIRED_ARTEFACTS
 from src.config import MODELS_DIR, PROJECT_ROOT, REPORTS_DIR
 
+# Limit exports to aggregate evaluation outputs. Exclude row-level SHAP plots.
+REPORT_FILES = {
+    "results": (
+        "model_comparison.csv",
+        "calibration_comparison.csv",
+        "decision_threshold_comparison.csv",
+        "fairness_summary.json",
+        "fairness_age.csv",
+        "fairness_dependents.csv",
+        "fairness_mitigation_comparison.csv",
+        "age_ablation_comparison.csv",
+        "iv_table.csv",
+        "scorecard_comparison.csv",
+        "monotonic_comparison.csv",
+        "shap_importance.csv",
+        "imbalance_comparison.csv",
+    ),
+    "figures": (
+        "roc_curves_comparison.png",
+        "pr_curves_comparison.png",
+        "calibration_comparison.png",
+        "fairness_age_group.png",
+        "fairness_dependents_group.png",
+        "iv_importance.png",
+        "profit_curve_calibration.png",
+    ),
+}
+
 
 def build_model_bundle(output_path: Path) -> tuple[Path, str, list[str]]:
     """Package runtime model artefacts + evaluation reports into a single ZIP file."""
@@ -29,6 +57,12 @@ def build_model_bundle(output_path: Path) -> tuple[Path, str, list[str]]:
             f"Cannot package bundle — missing required model artefacts in {MODELS_DIR}: {missing}. "
             "Run `python -m src.train` and `python -m src.post_train_analysis` first."
         )
+
+    reference = MODELS_DIR / "reference_distribution.json"
+    if reference.exists():
+        from src.monitoring import load_reference
+
+        load_reference(reference)
 
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -42,14 +76,13 @@ def build_model_bundle(output_path: Path) -> tuple[Path, str, list[str]]:
                 zf.write(src_file, arcname=arcname)
                 included.append(arcname)
 
-        for sub in ("results", "figures"):
-            sub_dir = REPORTS_DIR / sub
-            if sub_dir.exists():
-                for item in sorted(sub_dir.iterdir()):
-                    if item.is_file():
-                        arcname = f"reports/{sub}/{item.name}"
-                        zf.write(item, arcname=arcname)
-                        included.append(arcname)
+        for sub, files in REPORT_FILES.items():
+            for name in files:
+                item = REPORTS_DIR / sub / name
+                if item.is_file() and not item.is_symlink():
+                    arcname = f"reports/{sub}/{name}"
+                    zf.write(item, arcname=arcname)
+                    included.append(arcname)
 
     sha256 = hashlib.sha256(output_path.read_bytes()).hexdigest()
     return output_path, sha256, included

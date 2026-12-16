@@ -104,7 +104,16 @@ def load_artefacts(use_calibrated: bool = False) -> dict:
         with open(meta_file, encoding="utf-8") as f:
             metadata = json.load(f)
 
+    # Older demo bundles duplicated the one measured row under other names.
+    if metadata.get("is_synthetic_demo"):
+        metadata["all_metrics"] = [
+            row
+            for row in metadata.get("all_metrics", [])
+            if row.get("model") == metadata.get("best_model_name")
+        ]
+
     artefacts = {
+        "model_dir": pipe_file.parent,
         "pipeline": pipeline,
         "model": model,
         "feature_names": feature_names,

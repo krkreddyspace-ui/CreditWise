@@ -19,6 +19,7 @@ from sklearn.model_selection import (
     cross_val_score,
     train_test_split,
 )
+from sklearn.pipeline import make_pipeline
 
 from src.calibration import compare_calibration_methods
 from src.config import CALIBRATION_SIZE, FIGURES_DIR, RANDOM_SEED, RESULTS_DIR, TEST_SIZE
@@ -73,7 +74,14 @@ def run_dataset_pipeline(
     models = get_baseline_models()
     cv_results: dict[str, dict[str, float]] = {}
     for name, est in models.items():
-        scores = cross_val_score(est, X_train_tf, y_train.values, cv=cv, scoring="roc_auc", n_jobs=-1)
+        scores = cross_val_score(
+            make_pipeline(cfg.preprocessor_fn(), est),
+            X_train,
+            y_train.values,
+            cv=cv,
+            scoring="roc_auc",
+            n_jobs=-1,
+        )
         cv_results[name] = {
             "mean": round(float(scores.mean()), 4),
             "std": round(float(scores.std()), 4),

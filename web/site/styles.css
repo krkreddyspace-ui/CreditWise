@@ -788,3 +788,20 @@ h3 {
   color: var(--color-ink);
   font-weight: var(--display-weight);
 }
+
+.hero-band::before { inset: 0 -8% 0 17%; opacity: .74; }
+.hero-band h1 span { color: var(--color-accent); }
+.hero-stat-panel { background: #151525df; backdrop-filter: blur(16px); border-color: #ffffff30; }
+.hero-band .lead { font-size: clamp(1rem, 1.4vw, 1.24rem); max-width: 45ch; }
+@media (max-width: 900px) {
+  .hero-band::before { inset: 25% -25% 0 0; opacity: .35; }
+}
+.wordmark { font-weight: 650; }
+.hero-copy h1 { font-weight: 600; letter-spacing: -.05em; }
+@media (max-width: 600px) {
+  .header-inner { position: relative; gap: 10px; }
+  .site-nav .btn { position: absolute; right: 16px; top: 9px; min-height: 36px; font-size: 12px; padding: 9px; }
+  .site-nav { width: 100%; justify-content: space-between; }
+  .hero-actions .btn { padding: 10px; font-size: 13px; }
+  .hero-band::before { inset: 14% -25% 27% 0; opacity: .38; }
+}
