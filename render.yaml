@@ -4,7 +4,7 @@ services:
     runtime: docker
     plan: free
     dockerfilePath: ./Dockerfile
-    dockerCommand: uvicorn src.api:app --host 0.0.0.0 --port ${PORT:-10000}
+    dockerCommand: /app/docker/start-api.sh
     healthCheckPath: /health
     envVars:
       - key: CREDITWISE_ENV
@@ -27,7 +27,7 @@ services:
     runtime: docker
     plan: free
     dockerfilePath: ./Dockerfile
-    dockerCommand: streamlit run app/app.py --server.port=${PORT:-8501} --server.address=0.0.0.0 --server.headless=true --browser.gatherUsageStats=false
+    dockerCommand: /app/docker/start-ui.sh
     healthCheckPath: /_stcore/health
     envVars:
       - key: CREDITWISE_ENV
