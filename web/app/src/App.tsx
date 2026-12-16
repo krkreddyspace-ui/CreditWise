@@ -29,7 +29,6 @@ export function App() {
   const [route, setRoute] = useState<ConsoleRouteId>(readRouteFromHash);
   const [version, setVersion] = useState<VersionResponse | null>(null);
   const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [metaLoading, setMetaLoading] = useState(true);
   const [metaError, setMetaError] = useState<string | null>(null);
 
   const { draft, setDraft, loadProfile } = useSessionProfile();
@@ -64,7 +63,6 @@ export function App() {
 
   const loadRuntimeMetadata = useCallback(() => {
     const controller = new AbortController();
-    setMetaLoading(true);
     setMetaError(null);
 
     Promise.allSettled([
@@ -90,7 +88,6 @@ export function App() {
           );
         }
       }
-      setMetaLoading(false);
     });
 
     return () => controller.abort();
@@ -106,7 +103,6 @@ export function App() {
       onSelectRoute={navigate}
       version={version}
       health={health}
-      metaLoading={metaLoading}
       metaError={metaError}
       onRetryMeta={loadRuntimeMetadata}
     >

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { HealthResponse, VersionResponse } from "@shared/types";
 import {
   AboutIcon,
@@ -43,7 +43,6 @@ interface AppShellProps {
   onSelectRoute: (route: ConsoleRouteId) => void;
   version: VersionResponse | null;
   health: HealthResponse | null;
-  metaLoading: boolean;
   metaError: string | null;
   onRetryMeta: () => void;
   children: ReactNode;
@@ -54,14 +53,28 @@ export function AppShell({
   onSelectRoute,
   version,
   health,
-  metaLoading,
   metaError,
   onRetryMeta,
   children,
 }: AppShellProps) {
   const isDemoModel = Boolean(version?.is_demo_model || health?.is_demo_model);
-  const modelName = version?.model_name ?? health?.model_name ?? null;
-  const modelVersion = version?.model_version ?? health?.model_version ?? null;
+
+  const nav = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const menu = nav.current;
+    const current = menu?.querySelector<HTMLElement>("[aria-current]");
+    if (!menu || !current) return;
+    const move = () => {
+      menu.style.setProperty("--pill-x", current.offsetLeft + "px");
+      menu.style.setProperty("--pill-w", current.offsetWidth + "px");
+    };
+    move();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(move);
+    observer.observe(menu);
+    observer.observe(current);
+    return () => observer.disconnect();
+  }, [activeRoute]);
 
   return (
     <div className="console-workspace">
@@ -69,42 +82,38 @@ export function AppShell({
         event.preventDefault();
         document.getElementById("console-main")?.focus();
       }}>Skip to workspace</a>
-      <aside className="console-rail">
+      <header className="console-rail">
         <a href="#/overview" className="brand-mark">CreditWise</a>
-        <nav aria-label="Console views">
+        <nav ref={nav} aria-label="Console views">
           <select aria-label="Switch view" value={activeRoute}
             onChange={event => onSelectRoute(event.target.value as ConsoleRouteId)}>
             {CONSOLE_ROUTES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
           {CONSOLE_ROUTES.map(item => (
-            <div key={item.id}>
-              {item.id === "overview" && <div className="rail-caption">Workspace</div>}
-              {item.id === "model" && <div className="rail-caption">Insights</div>}
-              <button className="rail-link" aria-current={activeRoute === item.id ? "page" : undefined}
-                onClick={() => onSelectRoute(item.id)}>
-                {item.renderIcon()}{item.label}
-              </button>
-            </div>
+            <button key={item.id} className="rail-link" aria-current={activeRoute === item.id ? "page" : undefined}
+              onClick={() => onSelectRoute(item.id)}>
+              {item.renderIcon()}{item.label}
+            </button>
           ))}
         </nav>
-        <div className="runtime">
-          <div><i className={health?.status === "healthy" ? "online" : ""} />{metaLoading ? "Connecting…" : health?.status === "healthy" ? "API online" : "Check API"}</div>
-          {modelName} {modelVersion && "· v" + modelVersion}
+        <div className="header-tools">
+          <a href="/">Showcase <i className="go-arrow" aria-hidden="true" /></a>
+          <button className="theme-switch" aria-label="Switch between light and dark mode">
+            <span className="to-light">☀ Light</span><span className="to-dark">☾ Dark</span>
+          </button>
         </div>
-      </aside>
+      </header>
       <div className="studio">
-        <header className="studio-bar">
-          <span className="crumb">Workspace <span> / </span>{CONSOLE_ROUTES.find(r => r.id === activeRoute)?.label}</span>
-          {isDemoModel && <span role="status" className="demo-status">Demo model active: synthetic data</span>}
-          <a href="/">Showcase</a>
-          <a href="/docs">API docs</a>
-        </header>
+        {isDemoModel && <div role="status" className="demo-status">Demo model active: synthetic data</div>}
         {metaError && <div className="studio-error" role="alert">
           {metaError} <button className="btn btn--secondary" onClick={onRetryMeta}>Reconnect</button>
         </div>}
         <main className="console-main" id="console-main" key={activeRoute} tabIndex={-1}>
           {children}
-          {activeRoute === "overview" && <footer>For educational use only.</footer>}
+          <footer className="runtime">
+            <a href="/" className="small-showcase">Showcase</a>
+            <a href="/docs">API docs <i className="go-arrow" aria-hidden="true" /></a>
+          </footer>
         </main>
       </div>
     </div>

@@ -97,6 +97,18 @@ test.describe.serial("CreditWise Console E2E (synthetic fallback uvicorn)", () =
     }
   });
 
+  test("theme preference follows the user across the showcase and console", async ({ page }) => {
+    await page.goto(BASE_URL + "/");
+    await page.locator(".theme-switch").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await page.goto(BASE_URL + "/app");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await page.locator(".theme-switch").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  });
+
   test("Assess, What-if, Model, Monitoring, About, keyboard nav, 360px layout, and assets screenshots", async ({
     page,
   }) => {

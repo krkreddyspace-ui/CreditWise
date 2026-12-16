@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120" preserveAspectRatio="none">
+ <defs>
+ <linearGradient id="fade" x2="0" y2="1"><stop stop-color="#19c78c" stop-opacity=".44"/><stop offset="1" stop-color="#19c78c" stop-opacity="0"/></linearGradient>
+ <pattern id="ticks" width="40" height="30" patternUnits="userSpaceOnUse"><path d="M40 0H0V30" fill="none" stroke="#90b3a8" stroke-opacity=".24" stroke-dasharray="3 3"/></pattern>
+ <path id="line" d="M0 89 C14 85 19 52 35 55 S50 84 65 83 S84 65 96 71 S110 85 124 60 S136 20 151 25 S174 80 185 78 S202 47 216 55 S239 83 253 55 S265 27 277 43 S293 70 312 12"/>
+ </defs>
+ <rect width="320" height="120" fill="url(#ticks)"/>
+ <path d="M0 89 C14 85 19 52 35 55 S50 84 65 83 S84 65 96 71 S110 85 124 60 S136 20 151 25 S174 80 185 78 S202 47 216 55 S239 83 253 55 S265 27 277 43 S293 70 312 12 V120H0Z" fill="url(#fade)"/>
+ <use href="#line" stroke="#32ce98" stroke-width="2.5" fill="none"/>
+ <circle cx="312" cy="12" r="8" fill="#45e7ac" opacity=".25"/><circle cx="312" cy="12" r="4" fill="#45e7ac"/>
+</svg>

@@ -52,7 +52,7 @@ describe("CreditWise Console shell", () => {
     expect(JSON.parse(String(predictions[1][1]?.body)).age).toBe(54);
   });
 
-  it("renders navigation rail, runtime version pill, demo notice, and Assess view", async () => {
+  it("renders navigation and the demo notice without runtime details in the footer", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockImplementation((input: string | URL) => {
@@ -131,8 +131,9 @@ describe("CreditWise Console shell", () => {
     expect(screen.getByRole("button", { name: /^Monitoring$/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^About$/i })).toBeInTheDocument();
 
-    expect(await screen.findByText(/XGBoost \(Unweighted\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/Demo model active:/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Demo model active:/i)).toBeInTheDocument();
+    const footer = screen.getByRole("link", { name: /API docs/i }).closest("footer");
+    expect(footer).not.toHaveTextContent(/API online|XGBoost|For educational use only/i);
     expect(screen.getByText(/academic decision-support prototype/i)).toBeInTheDocument();
   });
 });

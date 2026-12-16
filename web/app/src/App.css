@@ -210,9 +210,9 @@ h4 {
 }
 
 .chip--accent {
-  background-color: var(--color-accent-soft);
-  border-color: var(--color-accent);
-  color: var(--color-accent);
+  background-color: var(--warn-soft);
+  border-color: var(--warn);
+  color: var(--warn);
 }
 
 .chip--ok {
@@ -601,7 +601,7 @@ h4 {
 }
 
 .ruler-zone--review {
-  background-color: var(--color-accent-soft);
+  background-color: var(--warn-soft);
 }
 
 .ruler-zone--high {

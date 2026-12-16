@@ -1,25 +1,26 @@
-/* Hallmark · theme: console (graphite, by request) · posture: restrained · scope: shared tokens · v2.0.0 */
-/* Single source of truth for CreditWise showcase (web/site) and operator app (web/app) */
-
+/* Shared surfaces and semantic colors for the console and showcase. */
 :root {
   color-scheme: dark;
-  --color-paper: #0c0d13;
-  --color-paper-2: #15161f;
-  --color-paper-3: #101119;
-  --color-ink: #f6f5ff;
-  --color-ink-2: #cacbdc;
-  --color-muted: #a0a1b7;
-  --color-rule: #2a2b39;
-  --color-rule-2: #414355;
-  --color-accent: #bba6ff;
-  --color-accent-ink: #19112f;
-  --color-accent-soft: #2a2343;
-  --color-focus: #c2adff;
-  --color-selection: color-mix(in oklab, var(--color-accent) 25%, transparent);
-
-  /* Instrument / Measured Reading / Version — cool blue */
-  --color-cool: oklch(77% 0.12 245);
-  --color-cool-soft: oklch(29% 0.05 245);
+  --color-paper: #090b0b;
+  --color-paper-2: #121615;
+  --color-paper-3: #0d1110;
+  --color-ink: #f6faf8;
+  --color-ink-2: #ced9d4;
+  --color-muted: #9fafa8;
+  --color-rule: #27302d;
+  --color-rule-2: #40504a;
+  --color-accent: #5ce6b4;
+  --color-accent-ink: #06291e;
+  --color-accent-soft: #16362c;
+  --color-focus: #84fbd0;
+  --color-cool: #81e4ce;
+  --color-cool-soft: #13352e;
+  --color-selection: color-mix(in srgb, var(--color-accent) 25%, transparent);
+  --glow: #15795875;
+  --glass: #131c19ee;
+  --warn: #ffcb82;
+  --warn-soft: #44321c;
+  --shadow: 0 22px 55px #0005;
 
   /* Status & Diff */
   --color-ok: oklch(76% 0.15 150);
@@ -94,6 +95,34 @@
   --z-tooltip: 600;
 }
 
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-paper: #f3f7f5;
+  --color-paper-2: #fff;
+  --color-paper-3: #edf4f1;
+  --color-ink: #102820;
+  --color-ink-2: #304b41;
+  --color-muted: #50675f;
+  --color-rule: #d6e3dc;
+  --color-rule-2: #abbfb6;
+  --color-accent: #007552;
+  --color-accent-ink: white;
+  --color-accent-soft: #cef5e5;
+  --color-focus: #007451;
+  --color-cool: #006653;
+  --color-cool-soft: #d9f4ee;
+  --color-ok: #006943;
+  --color-ok-soft: #def8e9;
+  --color-bad: #b02d27;
+  --color-bad-soft: #fff0eb;
+  --glow: #57edb95c;
+  --glass: #ffffffed;
+  --warn: #8a4c09;
+  --warn-soft: #ffedc8;
+  --shadow: 0 20px 50px #13352717;
+  --shadow-card: 0 4px 20px #13352708;
+}
 .brand-mark::before, .wordmark::before {
   content: "";
   background: url("./mark.svg") center/contain no-repeat;
@@ -104,30 +133,9 @@
   margin-right: 9px;
 }
 
-.silk, .hero-band {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-  background: radial-gradient(ellipse at 85% 50%, #312055, transparent 62%), #19172c;
-}
-
-.silk::before, .hero-band::before {
-  content: "";
-  position: absolute;
-  inset: -9% -3% -9% 22%;
-  background: url("./silk.svg") center/100% 100% no-repeat;
-  pointer-events: none;
-  z-index: -1;
-  animation: drift 11s ease-in-out infinite alternate;
-}
-
-@keyframes drift {
-  to { transform: translate3d(2%, 4%, 0) scale(1.06); }
-}
-
 @media (pointer: fine) {
   body {
-    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M2 2L21 13L12 14L7 22Z' fill='%23cbbaff' stroke='%23131022' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") 2 2, auto;
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M2 2L21 13L12 14L7 22Z' fill='%235ce6b4' stroke='%23131022' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") 2 2, auto;
   }
   button:enabled, select:enabled, summary, input[type=checkbox] { cursor: pointer; }
   input[type=range]:enabled { cursor: grab; }
@@ -139,9 +147,9 @@
     transition: transform .24s var(--ease-out), box-shadow .25s, border-color .2s, background-color .2s;
   }
   .btn:hover:not(:disabled) { transform: translateY(-2px); }
-  .btn--primary:hover:not(:disabled) { box-shadow: 0 5px 22px #9163ff40; }
+  .btn--primary:hover:not(:disabled) { box-shadow: 0 5px 22px var(--glow); }
   .btn:active:not(:disabled) { transform: scale(.97); }
-  .console-main, .analytics, .hero-copy, .hero-stat-panel {
+  .hero-stat-panel {
     animation: appear .5s var(--ease-out);
   }
   @keyframes appear { from { opacity: 0; transform: translateY(10px); } }
@@ -153,4 +161,105 @@
     transition: none !important;
     scroll-behavior: auto !important;
   }
+}
+
+.theme-switch, .header-tools, .site-actions {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+.theme-switch {
+  border: 1px solid var(--color-rule-2);
+  border-radius: 40px;
+  padding: 9px 14px;
+  font: 500 14px var(--font-body);
+  background: var(--color-paper-2);
+  color: var(--color-ink);
+  white-space: nowrap;
+}
+.theme-switch:hover { border-color: var(--color-accent); }
+:root[data-theme="light"] .to-light, :root:not([data-theme="light"]) .to-dark { display: none; }
+::view-transition-new(root) { animation: open-theme .5s var(--ease-out); }
+::view-transition-old(root) { animation: none; }
+@keyframes open-theme { from { clip-path: circle(0 at 95% 3%); } to { clip-path: circle(150% at 95% 3%); } }
+body .btn { border-radius: 100px; }
+.risk-hero, .hero-band {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--color-paper-3);
+}
+.risk-hero::before, .hero-band::before {
+  content: "";
+  position: absolute;
+  inset: -15%;
+  z-index: -1;
+  background: radial-gradient(ellipse 33% 68% at 10% 40%, var(--glow), transparent),
+              radial-gradient(ellipse 25% 39% at 36% 94%, var(--glow), transparent),
+              radial-gradient(ellipse 28% 60% at 79% 45%, var(--color-accent-soft), transparent);
+  animation: breathe 9s ease-in-out infinite alternate;
+}
+@keyframes breathe { to { transform: translate(5%, -4%) scale(1.13); } }
+.hero-copy .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  border-radius: 32px;
+  padding: 6px 12px;
+  background: var(--color-selection);
+  color: var(--color-ink);
+}
+.eyebrow::before { content: ""; width: 6px; height: 6px; background: var(--color-accent); border-radius: 50%; }
+.hero-copy h1, .hero-band .hero-copy h1 {
+  font-size: clamp(46px, 5.2vw, 84px);
+  line-height: .99;
+  letter-spacing: -.06em;
+  margin: 23px 0 18px;
+  font-weight: 500;
+  max-width: none;
+}
+.hero-copy em, .section-head em, .faq em {
+  font: italic 1.04em/.95 Georgia, "Times New Roman", serif;
+  letter-spacing: -.055em;
+}
+.hero-copy p, .hero-band .hero-copy .lead {
+  font-size: clamp(16px, 1.24vw, 19px);
+  line-height: 1.5;
+  max-width: 44ch;
+  color: var(--color-ink-2);
+  margin: 0 0 26px;
+}
+.hero-copy .btn { padding: 13px 23px; gap: 12px; font-size: 15px; }
+.hero-copy .btn--secondary { background: var(--color-paper-2); }
+.signal {
+  display: block;
+  background: url("./signal.svg") center / 100% 100% no-repeat;
+  height: 112px;
+  animation: graph-in 1.2s .48s var(--ease-out) backwards;
+}
+@keyframes graph-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes float-in { from { opacity: 0; transform: translateY(30px); filter: blur(7px); } }
+@keyframes slide-in { from { opacity: 0; transform: translateX(60px) scale(.96); } }
+.hero-copy > * { animation: float-in .76s var(--ease-out) backwards; }
+.hero-copy > :nth-child(2) { animation-delay: .09s; }
+.hero-copy > :nth-child(3) { animation-delay: .18s; }
+.hero-copy > :nth-child(4) { animation-delay: .27s; }
+@media (max-width: 550px) {
+  .hero-copy h1, .hero-band .hero-copy h1 { font-size: clamp(34px, 10vw, 52px); }
+  .hero-copy .btn { padding: 11px 14px; font-size: 13px; gap: 6px; }
+}
+
+.go-arrow {
+  display: inline-block;
+  width: .92em;
+  height: .92em;
+  vertical-align: middle;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 13L13 3M3 3H13V13' fill='none' stroke='black' stroke-width='1.8'/%3E%3C/svg%3E") center/contain no-repeat;
+  transition: transform .3s var(--ease-out);
+}
+:is(a,button):hover .go-arrow { transform: translate(2px,-2px); }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 }

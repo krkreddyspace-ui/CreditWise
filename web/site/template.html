@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script src="/shared/theme.js"></script>
     <title>CreditWise — Audited Credit Delinquency Risk Assessment</title>
     <meta
       name="description"
@@ -41,15 +42,23 @@
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
 
+    <div class="opening" aria-hidden="true"><span class="wordmark">CreditWise</span></div>
     <header class="site-header">
       <div class="container header-inner">
         <a class="wordmark" href="/" aria-label="CreditWise home">CreditWise</a>
         <nav class="site-nav" aria-label="Primary navigation">
+          <a href="#tools">Tools</a>
           <a href="#how-it-works">Pipeline</a>
           <a href="#architecture">Architecture</a>
           <a href="#honest-evidence">Evidence</a>
-          <a class="btn" href="/app">Open dashboard →</a>
+          <a href="#faq">FAQ</a>
         </nav>
+        <div class="site-actions">
+          <button class="theme-switch" aria-label="Switch between light and dark mode">
+            <span class="to-light">☀ Light</span><span class="to-dark">☾ Dark</span>
+          </button>
+          <a class="btn btn--primary" href="/app">Dashboard <i class="go-arrow" aria-hidden="true"></i></a>
+        </div>
       </div>
     </header>
 
@@ -57,12 +66,13 @@
       <section class="hero-band" aria-labelledby="hero-heading">
         <div class="container hero-grid">
           <div class="hero-copy">
-            <h1 id="hero-heading">Credit risk, <span>explained.</span></h1>
+            <span class="eyebrow">Explainable credit scoring</span>
+            <h1 id="hero-heading">See the story<br />behind each<br /><em>credit score.</em></h1>
             <p class="lead">
               Estimate the risk of serious delinquency within two years. See which factors influenced the score and how it changes under different scenarios.
             </p>
             <div class="hero-actions">
-              <a class="btn btn--primary" href="/app#/assess">Assess an applicant →</a>
+              <a class="btn btn--primary" href="/app#/assess">Assess an applicant <i class="go-arrow" aria-hidden="true"></i></a>
               <a class="btn btn--secondary" href="#honest-evidence">Read the evidence</a>
             </div>
           </div>
@@ -73,6 +83,7 @@
               Isolated test ROC-AUC <span class="measured">{{HERO_CI}}</span> on
               <span class="measured">{{TEST_N}}</span> held-out borrowers
             </p>
+            <div class="signal" aria-hidden="true"></div>
             <dl class="hero-facts">
               <div>
                 <dt>Champion</dt>
@@ -91,10 +102,31 @@
         </div>
       </section>
 
+      <div class="tool-strip" aria-hidden="true">
+        <div><span>XGBoost</span><span>SHAP</span><span>FastAPI</span><span>scikit-learn</span><span>React</span><span>Python</span><span>XGBoost</span><span>SHAP</span><span>FastAPI</span><span>scikit-learn</span><span>React</span><span>Python</span></div>
+      </div>
+      <section id="tools" class="container section-band">
+        <div class="section-head">
+          <h2>From applicant data<br />to <em>clear answers.</em></h2>
+        </div>
+        <div class="feature-grid">
+          <a href="/app#/assess"><h3>Individual assessment</h3><p>Explore a prediction and its main risk factors.</p>
+            <div class="signal" aria-hidden="true"></div></a>
+          <a href="/app#/what-if"><div class="dial" aria-hidden="true"></div>
+            <h3>What-If simulator</h3><p>Adjust inputs to see how risk changes.</p></a>
+          <a href="/app#/batch"><h3>Batch scoring</h3><p>Score a CSV and inspect any row.</p>
+            <div class="columns" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></a>
+          <a href="/app#/model"><div class="stat">{{HERO_AUC}}</div>
+            <h3>Model evaluation</h3><p>Compare test ROC-AUC, calibration and fairness.</p></a>
+          <a href="/app#/monitoring"><div class="sweep" aria-hidden="true"></div>
+            <h3>Monitoring</h3><p>Check logged predictions and distribution shifts.</p></a>
+        </div>
+      </section>
+
       <section id="how-it-works" class="section-band" aria-labelledby="workflow-heading">
         <div class="container">
           <div class="section-head">
-            <h2 id="workflow-heading">Five stages keep evaluation isolated from calibration.</h2>
+            <h2 id="workflow-heading">How we test <em>credit risk.</em></h2>
             <p class="lead">
               Split 64% train, 16% calibration, and 20% test across {{CLEAN_N}} records.
             </p>
@@ -179,7 +211,7 @@
       <section id="architecture" class="section-band section-band--deep" aria-labelledby="arch-heading">
         <div class="container">
           <div class="section-head">
-            <h2 id="arch-heading">Training artifacts feed two interfaces through one API.</h2>
+            <h2 id="arch-heading">One model, <em>two interfaces.</em></h2>
             <p class="lead">
               Same-origin serving binds static evidence, interactive scoring, and drift logs.
             </p>
@@ -450,7 +482,7 @@
       <section id="honest-evidence" class="section-band section-band--evidence" aria-labelledby="evidence-heading">
         <div class="container">
           <div class="section-head">
-            <h2 id="evidence-heading">Where the models degrade or trade off fairness.</h2>
+            <h2 id="evidence-heading">Performance and <em>fairness.</em></h2>
             <p class="lead">Negative findings published alongside headline test results.</p>
           </div>
 
@@ -493,7 +525,7 @@
       <section id="workbench" class="section-band section-band--deep" aria-labelledby="workbench-heading">
         <div class="container">
           <div class="section-head">
-            <h2 id="workbench-heading">Inside the interactive operator workbench.</h2>
+            <h2 id="workbench-heading">Inside the <em>dashboard.</em></h2>
             <p class="lead">
               These views in <a class="inline-link" href="/app">/app</a> expose single-applicant checks, sensitivity curves, batch CSV scoring, and model audits against the same FastAPI runtime.
             </p>
@@ -554,6 +586,15 @@
           </div>
         </div>
       </section>
+      <section class="container faq section-band" id="faq">
+        <h2>Questions, <em>answered.</em></h2>
+        <div>
+          <details><summary>What does a score mean?</summary><p>It estimates the chance of serious delinquency within two years. It is an educational estimate and cannot determine loan eligibility.</p></details>
+          <details><summary>How do I understand an individual result?</summary><p>Open an assessment or select a scored batch row. SHAP values show which factors moved the prediction up or down relative to the model’s baseline.</p></details>
+          <details><summary>Can I try changes without altering the batch?</summary><p>Yes. Edits in an applicant preview affect only that preview. Close it to return to your original results.</p></details>
+          <details><summary>Where do the benchmarks come from?</summary><p>The published results use the Give Me Some Credit dataset. The model was evaluated on {{TEST_N}} held-out records. The preloaded portfolio contains simulated examples.</p></details>
+        </div>
+      </section>
     </main>
 
     <footer class="site-footer">
@@ -574,6 +615,7 @@
           <a href="https://github.com/krkreddyspace-ui/CreditWise/blob/main/docs/ABLATIONS.md" target="_blank" rel="noreferrer">ABLATIONS.md</a>
         </nav>
       </div>
+      <div class="footer-brand" aria-hidden="true">CreditWise</div>
     </footer>
 
     <script src="/hero-tick.js" defer></script>

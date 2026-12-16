@@ -526,7 +526,7 @@ export function BatchView() {
                           aria-label={`View details for row ${row.rowIndex}`}
                           aria-haspopup="dialog"
                         >
-                          {row.rowIndex} <span aria-hidden="true">↗</span>
+                          {row.rowIndex} <span aria-hidden="true"><i className="go-arrow" aria-hidden="true" /></span>
                         </button>
                       </td>
                       <td className="measured">
