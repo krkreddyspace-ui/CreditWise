@@ -314,14 +314,33 @@ h4 {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-  margin-bottom: var(--space-xs);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-sm);
 }
 
-.preset-block__title {
-  color: var(--color-ink-2);
-  font-size: var(--text-sm);
-  font-weight: var(--label-weight);
+.input-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: 0;
+  color: var(--color-accent);
+  font-size: var(--text-md);
+  font-weight: 600;
 }
+
+.input-heading svg {
+  width: 30px;
+  height: 30px;
+  padding: 5px;
+  border-radius: 9px;
+  background: var(--color-accent-soft);
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  fill: none;
+}
+
+#manual-heading { margin-bottom: var(--space-sm); }
 
 .preset-buttons {
   display: flex;

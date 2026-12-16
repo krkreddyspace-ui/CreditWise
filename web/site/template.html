@@ -592,7 +592,24 @@
           <details><summary>What does a score mean?</summary><p>It estimates the chance of serious delinquency within two years. It is an educational estimate and cannot determine loan eligibility.</p></details>
           <details><summary>How do I understand an individual result?</summary><p>Open an assessment or select a scored batch row. SHAP values show which factors moved the prediction up or down relative to the model’s baseline.</p></details>
           <details><summary>Can I try changes without altering the batch?</summary><p>Yes. Edits in an applicant preview affect only that preview. Close it to return to your original results.</p></details>
+          <details><summary>How can I get help?</summary><p>Email <a class="inline-link" href="mailto:{{SUPPORT_EMAIL}}">{{SUPPORT_EMAIL}}</a> for help with CreditWise or <a class="inline-link" href="#contact">contact the developer</a>.</p></details>
           <details><summary>Where do the benchmarks come from?</summary><p>The published results use the Give Me Some Credit dataset. The model was evaluated on {{TEST_N}} held-out records. The preloaded portfolio contains simulated examples.</p></details>
+        </div>
+      </section>
+      <section class="container contact-area" id="contact" aria-label="Contact CreditWise">
+        <div class="contact-grid">
+          <section>
+            <h2>Developer</h2>
+            <p>{{DEVELOPER}}</p>
+            <a href="mailto:{{DEVELOPER_EMAIL}}">{{DEVELOPER_EMAIL}}</a>
+            <a href="{{REPOSITORY}}" target="_blank" rel="noopener noreferrer">GitHub repository <i class="go-arrow" aria-hidden="true"></i></a>
+          </section>
+          <section>
+            <h2>Support &amp; queries</h2>
+            <p>Ask a question, report a bug or suggest a feature.</p>
+            <a href="mailto:{{SUPPORT_EMAIL}}">{{SUPPORT_EMAIL}}</a>
+            <small>Please leave applicant details and financial records out of your email.</small>
+          </section>
         </div>
       </section>
     </main>
@@ -608,7 +625,7 @@
         </div>
         <nav class="footer-links" aria-label="Documentation and repository links">
           <a href="/docs">API docs</a>
-          <a href="https://github.com/krkreddyspace-ui/CreditWise" target="_blank" rel="noreferrer">GitHub</a>
+          <a href="#contact">Contact</a>
           <a href="https://github.com/krkreddyspace-ui/CreditWise/blob/main/README.md" target="_blank" rel="noreferrer">README.md</a>
           <a href="https://github.com/krkreddyspace-ui/CreditWise/blob/main/docs/MODEL_CARD.md" target="_blank" rel="noreferrer">MODEL_CARD.md</a>
           <a href="https://github.com/krkreddyspace-ui/CreditWise/blob/main/docs/DATASHEET.md" target="_blank" rel="noreferrer">DATASHEET.md</a>

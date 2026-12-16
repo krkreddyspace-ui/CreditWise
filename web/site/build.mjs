@@ -219,7 +219,12 @@ const template = fs.readFileSync(templatePath, "utf8");
 const canonicalUrl = process.env.CREDITWISE_PUBLIC_URL || "https://creditwise-api.onrender.com/";
 const canonicalOrigin = canonicalUrl.replace(/\/+$/, "");
 
+const contact = JSON.parse(fs.readFileSync(path.join(repoRoot, "web/shared/contact.json"), "utf8"));
 const replacements = {
+  "{{DEVELOPER}}": escapeHtml(contact.developer),
+  "{{DEVELOPER_EMAIL}}": escapeHtml(contact.email),
+  "{{SUPPORT_EMAIL}}": escapeHtml(contact.support),
+  "{{REPOSITORY}}": escapeHtml(contact.repository),
   "{{CANONICAL_URL}}": escapeHtml(canonicalUrl),
   "{{CANONICAL_ORIGIN}}": escapeHtml(canonicalOrigin),
   "{{HERO_AUC}}": heroAuc,

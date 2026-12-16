@@ -405,16 +405,18 @@ export function AssessView({
 
       <div className="assess-layout">
         <section className="panel" aria-labelledby="form-heading">
-          <div className="panel-header-row">
-            <h2 id="form-heading">Applicant inputs</h2>
-            <span className="chip chip--cool">Auto-update on</span>
-
-          </div>
+          <h2 id="form-heading">Applicant inputs</h2>
 
           {!batchProfile && (
             <div className="preset-block" aria-label="Illustrative input presets">
               <div className="preset-block__head">
-                <span className="preset-block__title">Try a sample profile</span>
+                <h3 className="input-heading">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="7" r="4" />
+                    <path d="M4 21v-2a8 6 0 0 1 16 0v2" />
+                  </svg>
+                  Try a sample profile
+                </h3>
                 <span className="chip chip--cool">Simulated</span>
               </div>
               {presetsLoading ? (
@@ -451,7 +453,15 @@ export function AssessView({
             </div>
           )}
 
-          <form onSubmit={(event) => event.preventDefault()} noValidate className="applicant-form">
+          <h3 className="input-heading" id="manual-heading">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 7h4m5 0h9M3 17h9m5 0h4" />
+              <circle cx="9.5" cy="7" r="2.5" />
+              <circle cx="14.5" cy="17" r="2.5" />
+            </svg>
+            Tune inputs manually
+          </h3>
+          <form aria-labelledby="manual-heading" onSubmit={(event) => event.preventDefault()} noValidate className="applicant-form">
             {fieldGroups.map((group) => (
               <fieldset key={group.id} className="field-group">
                 <legend className="field-group__legend">{group.heading}</legend>

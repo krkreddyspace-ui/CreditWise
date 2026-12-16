@@ -1,3 +1,4 @@
+import contact from "@shared/contact.json";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { HealthResponse, VersionResponse } from "@shared/types";
 import {
@@ -111,6 +112,9 @@ export function AppShell({
         <main className="console-main" id="console-main" key={activeRoute} tabIndex={-1}>
           {children}
           <footer className="runtime">
+            <a href="#/about">Developer</a>
+            <a href={`mailto:${contact.support}`}>Support &amp; queries</a>
+            <a href={contact.repository} target="_blank" rel="noopener noreferrer">GitHub <i className="go-arrow" aria-hidden="true" /></a>
             <a href="/" className="small-showcase">Showcase</a>
             <a href="/docs">API docs <i className="go-arrow" aria-hidden="true" /></a>
           </footer>

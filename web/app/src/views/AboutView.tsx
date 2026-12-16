@@ -1,3 +1,4 @@
+import contact from "@shared/contact.json";
 import { useCallback, useEffect, useState } from "react";
 import { API_APP_DISCLAIMER } from "@shared/openapi-constraints";
 import type { ResultsSummaryResponse, VersionResponse } from "@shared/types";
@@ -52,6 +53,21 @@ export function AboutView({ version }: AboutViewProps) {
             source-controlled evaluation artifacts.
           </p>
         </div>
+      </div>
+
+      <div className="contact-grid">
+        <section>
+          <h2>Developer</h2>
+          <p>{contact.developer}</p>
+          <a href={`mailto:${contact.email}`}>{contact.email}</a>
+          <a href={contact.repository} target="_blank" rel="noopener noreferrer">GitHub repository <i className="go-arrow" aria-hidden="true"></i></a>
+        </section>
+        <section>
+          <h2>Support &amp; queries</h2>
+          <p>Ask a question, report a bug or suggest a feature.</p>
+          <a href={`mailto:${contact.support}`}>{contact.support}</a>
+          <small>Please leave applicant details and financial records out of your email.</small>
+        </section>
       </div>
 
       {error ? (
