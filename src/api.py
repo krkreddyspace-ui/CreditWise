@@ -7,15 +7,18 @@ constrained counterfactual recourse, executive narratives, PDF dossiers,
 and model/version metadata.
 """
 
+import asyncio
 import datetime
 import json
 import logging
 import math
 import os
+import sqlite3
 import subprocess
 import sys
 import time
 from collections import defaultdict
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -23,9 +26,10 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.concurrency import run_in_threadpool
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +79,9 @@ from src.counterfactual import generate_counterfactual_recourse
 from src.explainability import explain_single
 from src.export_ui_data import _sanitize_json
 from src.monitoring import (
+    POSTGRES_URL,
     aggregate_drift,
+    init_monitoring_db,
     load_logged_predictions,
     load_reference,
     log_prediction,
@@ -377,7 +383,7 @@ async def security_and_logging_middleware(request: Request, call_next):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content={"detail": "Internal server error."},
         )
-    if request.method == "POST":
+    if request.method == "POST" or path == "/monitoring/drift":
         response.headers["Cache-Control"] = "no-store"
     duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -488,6 +494,7 @@ class SinglePredictionResponse(BaseModel):
     probability_percentage: float
     risk_category: str
     decision_support: str
+    monitoring_saved: bool | None = None
     disclaimer: str = Field(APP_DISCLAIMER)
 
 
@@ -497,6 +504,7 @@ class BatchPredictionRequest(BaseModel):
 
 class BatchPredictionResponse(BaseModel):
     total_processed: int
+    monitoring_saved: bool | None = None
     predictions: list[SinglePredictionResponse]
 
 
@@ -849,6 +857,63 @@ def get_monitoring_drift():
     )
 
 
+async def postgres_events():
+    import psycopg
+
+    async with await psycopg.AsyncConnection.connect(
+        POSTGRES_URL, autocommit=True, connect_timeout=5
+    ) as conn:
+        await conn.execute("LISTEN creditwise_monitoring")
+        while True:
+            day = datetime.datetime.now(datetime.UTC).date()
+            report = await run_in_threadpool(get_monitoring_drift)
+            yield f"data: {report.model_dump_json()}\n\n"
+            while day == datetime.datetime.now(datetime.UTC).date():
+                async for _ in conn.notifies(timeout=15, stop_after=1):
+                    break
+                else:
+                    yield ": keep-alive\n\n"
+                    continue
+                break
+
+
+async def monitoring_events():
+    """Send a fresh snapshot on connect, SQLite commits and UTC day changes."""
+    path = await run_in_threadpool(init_monitoring_db, MONITORING_DB_FILE)
+    # data_version compares commits from other connections, including other workers.
+    with closing(sqlite3.connect(path, timeout=0, isolation_level=None)) as watcher:
+        previous = None
+        heartbeat = time.monotonic()
+        while True:
+            try:
+                version = watcher.execute("PRAGMA data_version").fetchone()[0]
+            except sqlite3.OperationalError as exc:
+                if exc.sqlite_errorcode != sqlite3.SQLITE_BUSY:
+                    raise
+                await asyncio.sleep(0.5)
+                continue
+            current = (version, datetime.datetime.now(datetime.UTC).date())
+            if current != previous:
+                report = await run_in_threadpool(get_monitoring_drift)
+                yield f"data: {report.model_dump_json()}\n\n"
+                previous = current
+                heartbeat = time.monotonic()
+            elif time.monotonic() - heartbeat >= 15:
+                yield ": keep-alive\n\n"
+                heartbeat = time.monotonic()
+            await asyncio.sleep(0.5)
+
+
+@app.get("/monitoring/events", tags=["Monitoring & Governance"], response_class=StreamingResponse)
+async def stream_monitoring():
+    """Stream the active model's aggregate monitoring report as server-sent events."""
+    return StreamingResponse(
+        postgres_events() if POSTGRES_URL else monitoring_events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no"},
+    )
+
+
 @app.get(
     "/fairness/summary",
     response_model=FairnessSummaryResponse,
@@ -1037,13 +1102,17 @@ def predict_applicant_risk(profile: ApplicantProfile, simulation: bool = False):
         validated = validate_applicant_input(profile.to_raw_dict())
         res = predict_single(validated, use_calibrated=True)
         prob = res["default_probability"]
+        saved = None
         if not simulation:
             model_ver = str(arts.get("metadata", {}).get("model_version", "1.0.0"))
             try:
                 log_prediction(validated, prob, res["risk_label"], model_version=model_ver)
+                saved = True
             except Exception as log_err:  # noqa: BLE001 — monitoring is best effort
+                saved = False
                 logger.warning("Monitoring log failed: %s", log_err)
         return SinglePredictionResponse(
+            monitoring_saved=saved,
             probability=prob,
             probability_percentage=round(prob * 100.0, 2),
             risk_category=res["risk_label"],
@@ -1075,6 +1144,7 @@ def predict_batch_applicants(batch: BatchPredictionRequest, simulation: bool = F
         scored_df = predict_batch(df_batch, use_calibrated=True)
         model_ver = str(arts.get("metadata", {}).get("model_version", "1.0.0"))
 
+        saved = None
         if not simulation:
             try:
                 log_predictions_batch(
@@ -1083,7 +1153,9 @@ def predict_batch_applicants(batch: BatchPredictionRequest, simulation: bool = F
                     scored_df["risk_label"].tolist(),
                     model_version=model_ver,
                 )
+                saved = True
             except Exception as log_err:  # noqa: BLE001 — best-effort monitoring write must not fail inference
+                saved = False
                 logger.warning("Batch monitoring log failed: %s", log_err)
 
         responses = []
@@ -1103,7 +1175,9 @@ def predict_batch_applicants(batch: BatchPredictionRequest, simulation: bool = F
                     disclaimer=APP_DISCLAIMER,
                 )
             )
-        return BatchPredictionResponse(total_processed=len(responses), predictions=responses)
+        return BatchPredictionResponse(
+            total_processed=len(responses), predictions=responses, monitoring_saved=saved
+        )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
 

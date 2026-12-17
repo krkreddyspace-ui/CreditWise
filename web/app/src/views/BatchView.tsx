@@ -76,6 +76,7 @@ export function BatchView() {
   const [headerError, setHeaderError] = useState<string | null>(null);
   const [rowErrors, setRowErrors] = useState<CsvRowError[]>([]);
   const [scoredRows, setScoredRows] = useState<ScoredRow[]>([]);
+  const [monitoringSaved, setMonitoringSaved] = useState<boolean | null>(null);
   const [apiError, setApiError] = useState<ApiClientError | null>(null);
 
   const [riskFilter, setRiskFilter] = useState<RiskFilter>("ALL");
@@ -100,6 +101,7 @@ export function BatchView() {
         prediction: response.predictions[idx],
       }));
       setScoredRows(merged);
+      setMonitoringSaved(response.monitoring_saved ?? null);
       setPhase("done");
     } catch (err) {
       if (!isAbortError(err)) {
@@ -439,6 +441,10 @@ export function BatchView() {
           />
         ) : scoredRows.length > 0 ? (
           <div className="results-stack">
+            {monitoringSaved === false && (
+              <p role="alert">Scoring succeeded, but the database could not save the monitoring totals.</p>
+            )}
+            {monitoringSaved && <p role="status">Batch totals saved to monitoring.</p>}
             <dl className="kv-grid">
               <div className="kv-item">
                 <dt>Scored rows</dt>

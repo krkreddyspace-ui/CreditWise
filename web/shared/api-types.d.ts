@@ -153,9 +153,29 @@ export interface paths {
         };
         /**
          * Get Monitoring Drift
-         * @description Returns latest per-feature and prediction-score PSI from SQLite monitoring logs.
+         * @description Returns PSI from daily aggregate counts for the active version.
          */
         get: operations["get_monitoring_drift_monitoring_drift_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/monitoring/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream Monitoring
+         * @description Stream the active model's aggregate monitoring report as server-sent events.
+         */
+        get: operations["stream_monitoring_monitoring_events_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -425,6 +445,8 @@ export interface components {
         BatchPredictionResponse: {
             /** Total Processed */
             total_processed: number;
+            /** Monitoring Saved */
+            monitoring_saved?: boolean | null;
             /** Predictions */
             predictions: components["schemas"]["SinglePredictionResponse"][];
         };
@@ -754,6 +776,8 @@ export interface components {
             risk_category: string;
             /** Decision Support */
             decision_support: string;
+            /** Monitoring Saved */
+            monitoring_saved?: boolean | null;
             /**
              * Disclaimer
              * @default CreditWise is an academic decision-support prototype. Predictions are estimates based on historical data and should NOT be treated as financial advice or an automated lending decision. SHAP values explain the model's prediction, not real-world causation.
@@ -1157,6 +1181,51 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["DriftReportResponse"];
                 };
+            };
+            /** @description Field-level input validation errors */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
+                };
+            };
+            /** @description Per-IP rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponse"];
+                };
+            };
+            /** @description Sanitized internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    stream_monitoring_monitoring_events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Field-level input validation errors */
             422: {

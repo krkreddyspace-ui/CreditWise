@@ -1,6 +1,14 @@
+databases:
+  - name: creditwise-monitoring
+    plan: free
+    region: oregon
+    ipAllowList: []
+
 services:
   - type: web
     name: creditwise-api
+    branch: work
+    region: oregon
     runtime: docker
     plan: free
     dockerfilePath: ./Dockerfile
@@ -13,37 +21,15 @@ services:
         value: /app/models
       - key: CREDITWISE_REPORTS_DIR
         value: /app/reports
-      - key: CREDITWISE_MONITORING_DB
-        value: /tmp/monitoring.db
+      - key: CREDITWISE_DATABASE_URL
+        fromDatabase:
+          name: creditwise-monitoring
+          property: connectionString
       - key: CREDITWISE_MODEL_URL
-        sync: false
+        value: https://raw.githubusercontent.com/krkreddyspace-ui/CreditWise/ce4215d32805776b10a68dc24007479a2baeef3f/CreditWise-kaggle-2026.zip
       - key: CREDITWISE_MODEL_SHA256
-        sync: false
-      - key: CREDITWISE_CORS_ORIGINS
-        sync: false
-
-  - type: web
-    name: creditwise-analyst
-    runtime: docker
-    plan: free
-    dockerfilePath: ./Dockerfile
-    dockerCommand: /app/docker/start-ui.sh
-    healthCheckPath: /_stcore/health
-    envVars:
-      - key: CREDITWISE_ENV
-        value: production
-      - key: CREDITWISE_MODELS_DIR
-        value: /app/models
-      - key: CREDITWISE_REPORTS_DIR
-        value: /app/reports
-      - key: CREDITWISE_MONITORING_DB
-        value: /tmp/monitoring.db
-      - key: CREDITWISE_MODEL_URL
-        sync: false
-      - key: CREDITWISE_MODEL_SHA256
-        sync: false
-      - key: CREDITWISE_API_URL
-        fromService:
-          type: web
-          name: creditwise-api
-          property: hostport
+        value: "534dacc55a16c467235038a105336a66001c30344a923273e88ad68b5e44f482"
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"

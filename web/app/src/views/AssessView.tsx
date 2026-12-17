@@ -272,8 +272,8 @@ export function AssessView({
     if (!lastAssessedProfile || !signal || signal.aborted) return;
     setLogStatus("loading");
     try {
-      await api.predict(lastAssessedProfile, signal);
-      if (!signal.aborted) setLogStatus("success");
+      const result = await api.predict(lastAssessedProfile, signal);
+      if (!signal.aborted) setLogStatus(result.monitoring_saved ? "success" : "error");
     } catch (err) {
       if (signal.aborted) return;
       if (err instanceof ApiClientError && err.retryAfterSeconds) {

@@ -228,7 +228,8 @@ def test_simulations_do_not_enter_monitoring(monkeypatch):
     assert simulated.status_code == 200
     assert not logged
     actual = client.post("/predict", json=payload)
-    assert actual.json() == simulated.json()
+    assert simulated.json()["monitoring_saved"] is None
+    assert actual.json() == {**simulated.json(), "monitoring_saved": True}
     assert len(logged) == 1
 
     monkeypatch.setattr("src.api.log_predictions_batch", lambda *args, **kwargs: logged.append(args))
@@ -236,8 +237,17 @@ def test_simulations_do_not_enter_monitoring(monkeypatch):
     preview = client.post("/predict/batch?simulation=true", json=batch)
     assert preview.status_code == 200
     assert len(logged) == 1
-    assert client.post("/predict/batch", json=batch).json() == preview.json()
+    assert preview.json()["monitoring_saved"] is None
+    assert client.post("/predict/batch", json=batch).json() == {**preview.json(), "monitoring_saved": True}
     assert len(logged) == 2
+
+    def unavailable(*args, **kwargs):
+        raise OSError("Database unavailable")
+
+    monkeypatch.setattr("src.api.log_prediction", unavailable)
+    monkeypatch.setattr("src.api.log_predictions_batch", unavailable)
+    assert client.post("/predict", json=payload).json() == {**simulated.json(), "monitoring_saved": False}
+    assert client.post("/predict/batch", json=batch).json() == {**preview.json(), "monitoring_saved": False}
 
 
 def test_conformal_rank_and_clipped_width():

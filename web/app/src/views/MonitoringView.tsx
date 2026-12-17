@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { DriftReportResponse } from "@shared/types";
 import { api, ApiClientError, isAbortError } from "../api/client";
 import type { ConsoleRouteId } from "../components/AppShell";
@@ -13,24 +13,32 @@ interface MonitoringViewProps {
 }
 
 export function MonitoringView({ onNavigate }: MonitoringViewProps) {
-  const [loading, setLoading] = useState(true);
+  const [connection, setConnection] = useState<"connecting" | "live" | "fallback">("connecting");
+  const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState<ApiClientError | null>(null);
   const [data, setData] = useState<DriftReportResponse | null>(null);
   const { remainingSeconds, startCountdown } = useRateLimitCountdown();
 
-  const loadDrift = useCallback(() => {
+  const loadDrift = () => setRefresh((value) => value + 1);
+
+  useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
+    let stream: EventSource | undefined;
+    let timer: number;
+    setConnection("connecting");
     setError(null);
 
-    api
-      .getMonitoringDrift(controller.signal)
-      .then((res) => {
-        if (controller.signal.aborted) return;
-        setData(res);
-        setLoading(false);
-      })
-      .catch((err) => {
+    // Some proxies buffer event streams. Keep the last report visible and retry.
+    const fallback = async () => {
+      window.clearTimeout(timer);
+      stream?.close();
+      if (controller.signal.aborted) return;
+      setConnection("fallback");
+      let delay = 10;
+      try {
+        const report = await api.getMonitoringDrift(controller.signal);
+        if (!controller.signal.aborted) setData(report);
+      } catch (err) {
         if (isAbortError(err) || controller.signal.aborted) return;
         const parsed =
           err instanceof ApiClientError
@@ -38,17 +46,37 @@ export function MonitoringView({ onNavigate }: MonitoringViewProps) {
             : new ApiClientError({ kind: "network", message: "Unable to load drift telemetry." });
         if (parsed.kind === "rate_limit" && parsed.retryAfterSeconds) {
           startCountdown(parsed.retryAfterSeconds);
+          delay = Math.max(delay, parsed.retryAfterSeconds);
         }
         setError(parsed);
-        setLoading(false);
-      });
+      }
+      if (!controller.signal.aborted) timer = window.setTimeout(loadDrift, delay * 1000);
+    };
 
-    return () => controller.abort();
-  }, [startCountdown]);
-
-  useEffect(() => {
-    return loadDrift();
-  }, [loadDrift]);
+    if (typeof EventSource === "undefined") {
+      void fallback();
+    } else {
+      stream = new EventSource("/monitoring/events");
+      timer = window.setTimeout(fallback, 5000);
+      stream.onmessage = (event) => {
+        if (controller.signal.aborted) return;
+        try {
+          const report: DriftReportResponse = JSON.parse(event.data);
+          window.clearTimeout(timer);
+          setData(report);
+          setConnection("live");
+        } catch {
+          void fallback();
+        }
+      };
+      stream.onerror = fallback;
+    }
+    return () => {
+      controller.abort();
+      stream?.close();
+      window.clearTimeout(timer);
+    };
+  }, [refresh, startCountdown]);
 
   return (
     <div className="screen-stack">
@@ -56,13 +84,17 @@ export function MonitoringView({ onNavigate }: MonitoringViewProps) {
         <div>
           <h1>Drift &amp; PSI Monitoring</h1>
           <p className="screen-lead">
-            Population Stability Index (PSI) compares 30 days of aggregate counts for the active model against
-            the reference training distribution.
+            Compare the last 30 days of logged assessments with the data used to train the current model.
           </p>
         </div>
-        <button type="button" className="btn btn--secondary" onClick={loadDrift}>
-          Refresh drift telemetry
-        </button>
+        <div className="head-actions">
+          <span role="status" className={connection === "live" ? "chip chip--ok" : "chip"}>
+            {connection === "live" ? "Live updates" : connection === "fallback" ? "Reconnecting…" : "Connecting…"}
+          </span>
+          <button type="button" className="btn btn--secondary" disabled={remainingSeconds > 0} onClick={loadDrift}>
+            Refresh
+          </button>
+        </div>
       </div>
 
       {error ? (
@@ -77,14 +109,14 @@ export function MonitoringView({ onNavigate }: MonitoringViewProps) {
       <section className="panel" aria-labelledby="monitoring-heading">
         <h2 id="monitoring-heading">Live distribution check</h2>
 
-        {loading ? (
+        {!data && !error ? (
           <SkeletonBlock variant="table" lines={5} label="Loading PSI monitoring metrics" />
         ) : data ? (
           <div className="results-stack">
             <dl className="kv-grid">
               <div className="kv-item">
                 <dt>Logged predictions</dt>
-                <dd className="measured">{formatInt(data.logged_predictions_count)}</dd>
+                <dd className="measured" aria-live="polite">{formatInt(data.logged_predictions_count)}</dd>
               </div>
               <div className="kv-item">
                 <dt>Warn threshold</dt>
@@ -105,8 +137,10 @@ export function MonitoringView({ onNavigate }: MonitoringViewProps) {
             {!data.has_drift_data || data.items.length === 0 ? (
               <EmptyState
                 heading="No live PSI signals computed yet"
-                whatAppearsHere="Per-feature and prediction-score PSI values appear here as soon as applicants are scored through /predict or /predict/batch with a reference distribution file present."
-                whyItMatters="Tracking PSI early alerts you before population shift degrades probability calibration or decision thresholds."
+                whatAppearsHere={data.reference_available
+                  ? "Select Log to monitoring after assessing an applicant, or score an uploaded CSV. Results appear here automatically."
+                  : "Logged totals are available. To compare them with training data, the model needs its reference file."}
+                whyItMatters="Only grouped counts are saved. Previews and the sample portfolio are excluded."
                 action={
                   <div className="head-actions">
                     <button

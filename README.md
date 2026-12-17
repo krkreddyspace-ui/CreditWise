@@ -9,7 +9,7 @@
 ![Docker](https://img.shields.io/badge/Docker-Ready-2496ED)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-> **Deployment Status**: Configured (`render.yaml`, `Dockerfile`, [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md), [MODEL_DEPLOYMENT_GUIDE.md](MODEL_DEPLOYMENT_GUIDE.md)), awaiting manual Render Blueprint connection. **Public URL**: *(Pending deployment — configured services: `creditwise-api` & `creditwise-analyst`)*
+> **Deployment** — The [Render blueprint](render.yaml) serves the React console and API together with PostgreSQL monitoring. See the [deployment guide](DEPLOYMENT_GUIDE.md).
 
 > **Academic Prototype Disclaimer**
 > CreditWise is a college Major Project prototype. All predictions are estimates
@@ -195,6 +195,7 @@ CreditWise exposes high-performance REST API endpoints and same-origin web route
 | `GET /results/summary` | GET | Exported pipeline provenance & metrics (`web/shared/results.json`) |
 | `GET /decision/thresholds` | GET | Configured approve / manual-review probability cutoffs used by `/predict` |
 | `GET /monitoring/drift` | GET | Latest per-feature PSI values and `OK` / `WARNING` / `ALERT` status |
+| `GET /monitoring/events` | GET | Server-sent events with an initial monitoring report and fresh reports after SQLite commits. |
 | `GET /fairness/summary` | GET | Age-group fairness metrics and before/after Fairlearn `ThresholdOptimizer` |
 | `GET /scorecard/summary` | GET | Feature Information Value (IV) rankings and WoE scorecard bands |
 | `GET /examples` | GET | 3 illustrative applicant input presets (clearly labelled non-data examples) |
@@ -341,7 +342,7 @@ CreditWise/
 ├── PRODUCT.md                   ← Product framing & audience specification
 ├── pyproject.toml               ← Ruff, Pytest, Coverage & Mypy configuration
 ├── README.md                    ← Project overview & quick start
-├── render.yaml                  ← Render Blueprint (creditwise-api & creditwise-analyst)
+├── render.yaml                  ← Render web service and PostgreSQL database
 ├── requirements.txt             ← Runtime Python dependencies
 ├── requirements-dev.txt         ← Dev/CI dependencies (ruff, pytest-cov, locust, mypy)
 ├── RESULTS_SUMMARY.md           ← Resume-safe verified results summary
@@ -443,8 +444,10 @@ CreditWise/
 - Pass `--tune` to run **Optuna** (`OPTUNA_TRIALS=30`, 3-fold stratified CV on `X_train` only) with nested MLflow trial runs.
 
 ### 2. Prediction Logging & Drift Monitoring (`src/monitoring.py`)
+
+Open Monitoring in one tab and select **Log to monitoring** in another. PostgreSQL sends notifications after commits. Local SQLite checks for changes every half second. The dashboard retries interrupted connections. The response field `monitoring_saved` is true on success, false on write failure and null for simulations. For batches, read this field on the batch response.
 - The React console keeps drafts in memory across views. Reloading the page resets the draft.
-- Assessments contribute separate daily counts per model version, signal and fixed value range in SQLite (`CREDITWISE_MONITORING_DB`). Simulations are excluded. Reads and writes prune counts older than the latest 30 UTC calendar days. No scheduled cleanup runs while the service is idle.
+- Monitoring stores daily counts per model version, signal and value range in PostgreSQL (`CREDITWISE_DATABASE_URL`) or SQLite (`CREDITWISE_MONITORING_DB`). Simulations are excluded. Reads and writes prune counts older than 30 UTC calendar days.
 - The API compares those counts with `models/reference_distribution.json` using the same bins and a separate missing-value bucket. PSI warning and alert thresholds are 0.10 and 0.25. Treat small samples cautiously. Streamlit reads the local database, so separate containers need shared storage to see the same counts.
 - When upgrading, regenerate the reference by running training and post-training analysis, or bootstrap a fresh development demo. Legacy `predictions` tables and row-level Joblib references are ignored and left on disk. Handle existing records and backups under your retention policy.
 - Run `python -m src.monitoring --simulate-drift` to compare a synthetic cohort with a shifted copy.
@@ -468,7 +471,7 @@ Measured locally with **Locust 2.48.0** (20 concurrent users, 15s headless run a
 - **Shipping Real Trained Artefacts (Recommended)**:
   1. Run `python -m src.package_bundle` locally to build a compact ZIP (excluding intermediate `all_models.joblib`) and print `CREDITWISE_MODEL_SHA256`.
   2. Attach `dist/creditwise_model_bundle.zip` to a GitHub Release and configure `CREDITWISE_MODEL_URL` + `CREDITWISE_MODEL_SHA256` on Render. See [MODEL_DEPLOYMENT_GUIDE.md](MODEL_DEPLOYMENT_GUIDE.md).
-- **Render Blueprint Deployment**: See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) and `render.yaml` (`creditwise-api` on `/health` serving `/`, `/app`, and API endpoints, plus `creditwise-analyst` on `/_stcore/health`, dynamic `$PORT`, `/tmp/monitoring.db` ephemeral storage).
+- **Render Blueprint Deployment** — The [deployment guide](DEPLOYMENT_GUIDE.md) covers the web service, the pinned model archive and PostgreSQL.
 - **CI/CD**: `.github/workflows/docker.yml` builds the image from a clean checkout, starts the API on port `8000`, verifies `/health`, `/`, `/app`, and `/predict` (`HTTP 200`, `probability` in `[0, 1]`), and pushes to `ghcr.io` on `v*` tags.
 
 ---

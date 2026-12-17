@@ -3,7 +3,9 @@
 import datetime
 import json
 import logging
+import os
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +15,7 @@ import pandas as pd
 from src.config import MONITORING_DB_FILE, PSI_ALERT_THRESHOLD, PSI_WARN_THRESHOLD
 
 logger = logging.getLogger(__name__)
+POSTGRES_URL = os.environ.get("CREDITWISE_DATABASE_URL", "").strip()
 
 # Public cutoffs keep the bucket definitions independent of individual records.
 # The last bin is reserved for missing values. Change schema when changing cutoffs.
@@ -77,6 +80,22 @@ def init_monitoring_db(db_path: Path = MONITORING_DB_FILE) -> Path:
     return db_path
 
 
+@contextmanager
+def postgres_monitoring():
+    import psycopg
+
+    with psycopg.connect(POSTGRES_URL, connect_timeout=5) as conn:
+        if conn.execute("SELECT to_regclass('daily_counts_v1')").fetchone()[0] is None:
+            conn.execute("SELECT pg_advisory_xact_lock(730181)")
+            conn.execute("""CREATE TABLE IF NOT EXISTS daily_counts_v1 (
+                day DATE NOT NULL, model_version TEXT NOT NULL, signal TEXT NOT NULL,
+                bucket INTEGER NOT NULL, n BIGINT NOT NULL,
+                PRIMARY KEY(day, model_version, signal, bucket))""")
+        cutoff = datetime.datetime.now(datetime.UTC).date() - datetime.timedelta(days=RETENTION_DAYS - 1)
+        conn.execute("DELETE FROM daily_counts_v1 WHERE day < %s", (cutoff,))
+        yield conn
+
+
 def log_prediction(
     features: dict[str, Any],
     probability: float,
@@ -99,6 +118,16 @@ def log_predictions_batch(
         for bucket, n in enumerate(histogram(signal, values)):
             if n:
                 payload.append((day, model_version, signal, bucket, n))
+    if POSTGRES_URL and db_path == MONITORING_DB_FILE:
+        with postgres_monitoring() as pg, pg.cursor() as cursor:
+            cursor.executemany(
+                """INSERT INTO daily_counts_v1 VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT(day, model_version, signal, bucket)
+                DO UPDATE SET n=daily_counts_v1.n+excluded.n""",
+                payload,
+            )
+            pg.execute("NOTIFY creditwise_monitoring")
+        return
     with sqlite3.connect(init_monitoring_db(db_path)) as conn:
         conn.executemany(
             """INSERT INTO daily_counts_v1 VALUES (?, ?, ?, ?, ?)
@@ -109,6 +138,14 @@ def log_predictions_batch(
 
 def load_logged_predictions(db_path: Path = MONITORING_DB_FILE, model_version: str | None = None):
     """Read aggregate bins only. Legacy applicant tables are never queried."""
+    if POSTGRES_URL and db_path == MONITORING_DB_FILE:
+        with postgres_monitoring() as pg:
+            rows = pg.execute(
+                """SELECT model_version, signal, bucket, SUM(n)::bigint FROM daily_counts_v1
+                   WHERE (%s::text IS NULL OR model_version = %s) GROUP BY model_version, signal, bucket""",
+                (model_version, model_version),
+            ).fetchall()
+        return pd.DataFrame(rows, columns=["model_version", "signal", "bucket", "n"])
     with sqlite3.connect(init_monitoring_db(db_path)) as conn:
         return pd.read_sql_query(
             """SELECT model_version, signal, bucket, SUM(n) AS n FROM daily_counts_v1

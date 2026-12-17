@@ -7,11 +7,13 @@ WORKDIR /webbuild
 COPY package.json package-lock.json tsconfig.json vite.config.ts ./
 COPY web/ ./web/
 
-RUN npm ci && npm run build
+RUN --mount=type=secret,id=build_ca,target=/etc/ssl/certs/build-ca.pem \
+    if [ -f /etc/ssl/certs/build-ca.pem ]; then export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/build-ca.pem; fi && \
+    npm ci && npm run build
 
 
 # Stage 2: Python Builder — install dependencies into an isolated virtual environment
-FROM python:3.11-slim AS builder
+FROM python:3.12-slim AS builder
 
 WORKDIR /build
 
@@ -27,11 +29,13 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
 COPY requirements.txt .
-RUN pip install --upgrade pip && pip install -r requirements.txt
+RUN --mount=type=secret,id=build_ca,target=/etc/ssl/certs/build-ca.pem \
+    if [ -f /etc/ssl/certs/build-ca.pem ]; then export PIP_CERT=/etc/ssl/certs/build-ca.pem; fi && \
+    pip install --no-cache-dir -r requirements.txt
 
 
 # Stage 3: Runtime — minimal non-root image serving FastAPI + / + /app (or optional Streamlit UI)
-FROM python:3.11-slim AS runtime
+FROM python:3.12-slim AS runtime
 
 WORKDIR /app
 
