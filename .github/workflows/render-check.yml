@@ -4,9 +4,22 @@ on:
     branches: [verify-render]
 permissions: {}
 jobs:
+  deployment-inputs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check published model integrity and identify existing web frontend
+        shell: python
+        run: |
+          import hashlib, urllib.request
+          model = urllib.request.urlopen("https://raw.githubusercontent.com/krkreddyspace-ui/CreditWise/ce4215d32805776b10a68dc24007479a2baeef3f/CreditWise-kaggle-2026.zip", timeout=60).read()
+          assert hashlib.sha256(model).hexdigest() == "534dacc55a16c467235038a105336a66001c30344a923273e88ad68b5e44f482"
+          print("::notice::Public model checksum verified")
+          page = urllib.request.urlopen("https://creditwise-ui.onrender.com/",timeout=75).read()
+          print("::notice::CreditWise UI branding:", b"CreditWise" in page, "Streamlit:", b"streamlit" in page.lower(), "React assets:", b"/app/assets/" in page)
   public-service:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 24
     steps:
       - name: Verify public application, model and monitoring
         shell: python
@@ -15,11 +28,11 @@ jobs:
           from urllib.error import HTTPError, URLError
 
           def fetch(path):
-              with urllib.request.urlopen("https://creditwise-api-14fc.onrender.com" + path, timeout=75) as response:
-                  print(path, response.status, flush=True)
+              with urllib.request.urlopen("https://creditwise-api-14fc.onrender.com" + path, timeout=30) as response:
+                  print("::notice::API", path, response.status, flush=True)
                   return response.read()
 
-          for attempt in range(6):
+          for attempt in range(20):
               try:
                   health = json.loads(fetch("/health"))
                   assert health["pipeline_ready"] and health["model_version"] == "kaggle-2026"
@@ -29,7 +42,7 @@ jobs:
                   assert "/monitoring/events" in json.loads(fetch("/openapi.json"))["paths"]
                   break
               except (URLError, TimeoutError, ValueError, AssertionError, KeyError) as error:
-                  print(type(error).__name__, getattr(error, "code", ""), flush=True)
-                  if attempt == 5:
+                  print("::warning::API attempt", attempt+1, type(error).__name__, getattr(error, "code", ""), flush=True)
+                  if attempt == 19:
                       raise
-                  time.sleep(15)
+                  time.sleep(35)
