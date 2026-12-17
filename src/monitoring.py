@@ -85,7 +85,8 @@ def postgres_monitoring():
     import psycopg
 
     with psycopg.connect(POSTGRES_URL, connect_timeout=5) as conn:
-        if conn.execute("SELECT to_regclass('daily_counts_v1')").fetchone()[0] is None:
+        table = conn.execute("SELECT to_regclass('daily_counts_v1')").fetchone()
+        if table is None or table[0] is None:
             conn.execute("SELECT pg_advisory_xact_lock(730181)")
             conn.execute("""CREATE TABLE IF NOT EXISTS daily_counts_v1 (
                 day DATE NOT NULL, model_version TEXT NOT NULL, signal TEXT NOT NULL,
