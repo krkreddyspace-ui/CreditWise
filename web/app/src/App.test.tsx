@@ -20,12 +20,17 @@ describe("CreditWise Console shell", () => {
     expect(screen.getByRole("button", { name: "Batch scoring" })).toBeInTheDocument();
   });
 
-  it("shows the clipped width and clears the score and dossier on edit", async () => {
+  it("explains the current score in plain language and clears stale results on edit", async () => {
     const responses: Record<string, unknown> = {
       "/health": { status: "healthy", is_demo_model: true },
       "/version": { model_name: "Demo", is_demo_model: true },
       "/examples": { presets: [] },
       "/predict?simulation=true": { probability: 0.1, probability_percentage: 10, risk_category: "Low Risk" },
+      "/explain": { top_contributing_factors: [
+        { feature: "total_past_due", applicant_value: "N/A", shap_value: 0.8 },
+        { feature: "RevolvingUtilizationOfUnsecuredLines", applicant_value: 0.24, shap_value: -0.3 },
+        { feature: "log_revolving_utilization", applicant_value: "N/A", shap_value: -0.1 },
+      ] },
       "/conformal": {
         lower_bound: 0, upper_bound: 0.6, lower_bound_pct: 0, upper_bound_pct: 60,
         interval_width: 0.6, margin_of_error: 0.5, confidence_percentage: 95,
@@ -38,14 +43,21 @@ describe("CreditWise Console shell", () => {
     render(<App />);
     expect(await screen.findByText(/width 60\.0%/)).toBeInTheDocument();
     expect(screen.getByTestId("assess-prob")).toHaveTextContent("10.00%");
+    expect(screen.getByText(/about 10 out of 100 people/)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "What raised the estimate" })).toBeInTheDocument();
+    expect(screen.getByText(/total recorded late payments/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "What lowered the estimate" })).toBeInTheDocument();
+    expect(screen.getByText(/share of available credit already used/i)).toBeInTheDocument();
     expect(screen.getByText("Download dossier PDF")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/age.*years/i), { target: { value: "53" } });
     expect(sessionStorage.getItem("creditwise.session_profile.v1")).toBeNull();
     expect(screen.queryByTestId("assess-prob")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Your result in plain language" })).toBeNull();
     expect(screen.queryByText("Download dossier PDF")).toBeNull();
     responses["/predict?simulation=true"] = { probability: 0.2, probability_percentage: 20, risk_category: "Low Risk" };
     fireEvent.change(screen.getByLabelText(/age.*years/i), { target: { value: "54" } });
     expect(await screen.findByTestId("assess-prob")).toHaveTextContent("20.00%");
+    expect(screen.getByText(/about 20 out of 100 people/)).toBeInTheDocument();
     const predictions = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).startsWith("/predict"));
     expect(predictions).toHaveLength(2);
     expect(predictions[1][0]).toBe("/predict?simulation=true");

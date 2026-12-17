@@ -13,6 +13,7 @@ import type {
 import { api, ApiClientError, isAbortError } from "../api/client";
 import { DecisionRuler } from "../components/DecisionRuler";
 import { ErrorBanner } from "../components/ErrorBanner";
+import { PlainRiskExplanation } from "../components/PlainRiskExplanation";
 import { DownloadIcon } from "../components/Icons";
 import { ShapDriversChart } from "../components/ShapDriversChart";
 import { SkeletonBlock } from "../components/Skeletons";
@@ -564,7 +565,7 @@ export function AssessView({
                   <>
                     <div className="reading-header">
                       <div>
-                        <div className="reading-label">Estimated 2-year delinquency probability</div>
+                        <div className="reading-label">Chance of falling seriously behind on payments within two years</div>
                         <div className="reading-figure measured" data-testid="assess-prob">
                           {formatPctPoints(predictPart.data.probability_percentage, 2)}
                         </div>
@@ -589,6 +590,15 @@ export function AssessView({
                         <span className="reading-support">{predictPart.data.decision_support}</span>
                       </div>
                     </div>
+
+                    {lastAssessedProfile ? (
+                      <PlainRiskExplanation
+                        prediction={predictPart.data}
+                        profile={lastAssessedProfile}
+                        factors={explainPart.data?.top_contributing_factors}
+                        factorsUnavailable={explainPart.status === "error"}
+                      />
+                    ) : null}
 
                     {conformalPart.status === "loading" ? (
                       <SkeletonBlock variant="panel" lines={2} label="Loading conformal bounds" />
