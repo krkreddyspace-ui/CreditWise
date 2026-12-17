@@ -46,3 +46,22 @@ jobs:
                   if attempt == 19:
                       raise
                   time.sleep(35)
+          import re
+          base = "https://creditwise-api-14fc.onrender.com"
+          scripts = re.findall(r'src="(/app/assets/[^"]+\.js)"', fetch("/app/").decode())
+          assert scripts and fetch(scripts[0])
+          profile = {"RevolvingUtilizationOfUnsecuredLines":0.35,"age":45,"NumberOfTime30-59DaysPastDueNotWorse":0,"DebtRatio":0.25,"MonthlyIncome":6500,"NumberOfOpenCreditLinesAndLoans":7,"NumberOfTimes90DaysLate":0,"NumberRealEstateLoansOrLines":1,"NumberOfTime60-89DaysPastDueNotWorse":0,"NumberOfDependents":1}
+          def post(path):
+              req = urllib.request.Request(base + path, data=json.dumps(profile).encode(), headers={"Content-Type":"application/json"})
+              with urllib.request.urlopen(req, timeout=60) as response:
+                  print("::notice::",path,response.status)
+                  return json.load(response)
+          score = post("/predict?simulation=true")
+          assert score.get("monitoring_saved") is None and 0 <= score["probability"] <= 1
+          detail = post("/explain")
+          assert detail["top_contributing_factors"] and abs(detail["probability"]-score["probability"])<0.0001
+          print("::notice::Matched simulation and explanation", score["probability_percentage"])
+          with urllib.request.urlopen(base+"/monitoring/events",timeout=30) as response:
+              first = response.readline()
+              assert first.startswith(b"data: ") and "logged_predictions_count" in json.loads(first[6:])
+              print("::notice::Received live monitoring snapshot")
