@@ -1,0 +1,35 @@
+name: Verify CreditWise on Render
+on:
+  push:
+    branches: [verify-render]
+permissions: {}
+jobs:
+  public-service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Verify public application, model and monitoring
+        shell: python
+        run: |
+          import json, time, urllib.request
+          from urllib.error import HTTPError, URLError
+
+          def fetch(path):
+              with urllib.request.urlopen("https://creditwise-api-14fc.onrender.com" + path, timeout=75) as response:
+                  print(path, response.status, flush=True)
+                  return response.read()
+
+          for attempt in range(6):
+              try:
+                  health = json.loads(fetch("/health"))
+                  assert health["pipeline_ready"] and health["model_version"] == "kaggle-2026"
+                  assert not health["is_demo_model"]
+                  assert b"/app/assets/" in fetch("/app/")
+                  assert "logged_predictions_count" in json.loads(fetch("/monitoring/drift"))
+                  assert "/monitoring/events" in json.loads(fetch("/openapi.json"))["paths"]
+                  break
+              except (URLError, TimeoutError, ValueError, AssertionError, KeyError) as error:
+                  print(type(error).__name__, getattr(error, "code", ""), flush=True)
+                  if attempt == 5:
+                      raise
+                  time.sleep(15)
