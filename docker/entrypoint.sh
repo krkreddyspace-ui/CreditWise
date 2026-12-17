@@ -1,7 +1,9 @@
 #!/usr/bin/env sh
 set -eu
 
-# Ensure trained (or synthetic demo) model artefacts exist before starting service
-python -m src.bootstrap
+# The API script also runs directly when the host overrides the entrypoint.
+if [ "${1:-}" != "/app/docker/start-api.sh" ]; then
+    python -m src.bootstrap
+fi
 
 exec "$@"
